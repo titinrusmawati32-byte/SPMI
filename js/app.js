@@ -1,11 +1,11 @@
 import { IS_PREVIEW, APP_NAME, APP_SUB, BULAN, BULAN_PENDEK, SNP_LIST, SNP_SHORT, STATUS_VERIF, SUMBER_DANA, TABLES, KECAMATAN_DEFAULT, KABUPATEN_DEFAULT, PROVINSI_DEFAULT } from './config.js';
-import { api, getToken, fileKeys, idbPutFile, idbGetFile, idbDelFile, idbRefreshKeys, bufToBase64 } from './api.js';
+import { api, getToken, fileKeys, cacheGet, cacheSet, idbPutFile, idbDelFile, idbRefreshKeys, bufToBase64 } from './api.js';
 import { patchRaporXlsx, exportRaporPbdFallback, getOriginalRaporBuf } from './pbd-export.js';
 import { esc, rp, fmt, ta, num, tgl, baris, kode, short, validLogo, delta, jadwalText, guessJadwalMask, susunDokumen, paginate } from './pbd-doc.js';
+import { heroDeskSvg } from './art.js';
 
 const root = document.getElementById('sk');
 const $ = s => root.querySelector(s);
-const $$ = s => [...root.querySelectorAll(s)];
 const uid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 
 const I = {
@@ -20,9 +20,15 @@ const I = {
   users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 7M18 14a7 7 0 0 1 4 7',
   check: 'M9 12l2 2 4-4M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
-  lock: 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z'
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  dl: 'M12 3v12M7 10l5 5 5-5M5 21h14',
+  eye: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  eyeoff: 'M17.94 17.94A10.94 10.94 0 0 1 12 20C5 20 1 12 1 12a21.77 21.77 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19M1 1l22 22',
+  cal: 'M3 8h18M8 2v4M16 2v4M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+  key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'
 };
-const icon = n => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+const icon = (n, sz = 17) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 
 const MENU_LEMBAGA = [
   ['dashboard', 'Dashboard', 'dash'],
@@ -31,15 +37,15 @@ const MENU_LEMBAGA = [
   ['analisis', 'Hasil Analisis', 'chart'],
   ['benahi', 'Benahi', 'list'],
   ['rkjm', 'RKJM', 'flag'],
-  ['rkt', 'RKT (RKJP)', 'list'],
+  ['rkt', 'RKT (RKJP)', 'cal'],
   ['arkas', 'ARKAS', 'money'],
   ['laporan', 'Laporan', 'file'],
   ['dokumen', 'Dokumen PBD', 'file'],
-  ['cadangan', 'Cadangan & Import', 'up']
+  ['cadangan', 'Cadangan', 'dl']
 ];
 const MENU_ADMIN = [
-  ['monitoring', 'Monitoring Lembaga', 'check'],
-  ['akun', 'Manajemen Akun', 'users']
+  ['monitoring', 'Monitoring', 'check'],
+  ['akun', 'Akun Lembaga', 'users']
 ];
 
 /* ===== STATE ===== */
@@ -83,12 +89,13 @@ const perhatian = () => {
 };
 const potong = (t, n) => { const s = String(t || '').split(/(?<=\.)\s/)[0]; return s.length > n ? s.slice(0, s.lastIndexOf(' ', n)) + '…' : s; };
 const angka = i => i ? String(i.skor).replace('%', '') : '';
+const initials = s => String(s || 'A').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'S';
 
 function toast(m) {
   $('.toast')?.remove();
   root.insertAdjacentHTML('beforeend', `<div class="toast" role="status">${esc(m)}</div>`);
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => $('.toast')?.remove(), 3800);
+  toast.t = setTimeout(() => $('.toast')?.remove(), 4000);
 }
 function setBusy(on, label = 'Memproses...') {
   busyCount += on ? 1 : -1;
@@ -121,17 +128,14 @@ function modal(title, fields, onSave, extraHtml = '') {
   form.querySelectorAll('[data-bln-preset]').forEach(btn => {
     btn.onclick = () => {
       const p = btn.dataset.blnPreset;
-      form.querySelectorAll('.bln-item').forEach((ch, idx) => {
-        ch.checked = p === 'all' ? true : p === 's1' ? idx < 6 : p === 's2' ? idx >= 6 : false;
-      });
+      form.querySelectorAll('.bln-item').forEach((ch, idx) => { ch.checked = p === 'all' ? true : p === 's1' ? idx < 6 : p === 's2' ? idx >= 6 : false; });
     };
   });
   form.onsubmit = e => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(form));
     form.querySelectorAll('[data-bln-key]').forEach(box => {
-      const bits = [...box.querySelectorAll('.bln-item')].map(c => c.checked ? '1' : '0').join('');
-      v[box.dataset.blnKey] = bits;
+      v[box.dataset.blnKey] = [...box.querySelectorAll('.bln-item')].map(c => c.checked ? '1' : '0').join('');
     });
     run(async () => { await onSave(v); $('.modal')?.remove(); });
   };
@@ -140,9 +144,9 @@ function renderMonthPicker(k, mask) {
   const s = String(mask || '000000000000').padEnd(12, '0');
   return `<div data-bln-key="${k}">
     <div class="tools" style="margin-bottom:6px">
-      <button type="button" class="btn sm alt" data-bln-preset="all">Semua (Jan–Des)</button>
-      <button type="button" class="btn sm alt" data-bln-preset="s1">Smt 1 (Jan–Jun)</button>
-      <button type="button" class="btn sm alt" data-bln-preset="s2">Smt 2 (Jul–Des)</button>
+      <button type="button" class="btn sm alt" data-bln-preset="all">Semua</button>
+      <button type="button" class="btn sm alt" data-bln-preset="s1">Smt 1</button>
+      <button type="button" class="btn sm alt" data-bln-preset="s2">Smt 2</button>
       <button type="button" class="btn sm alt" data-bln-preset="none">Kosongkan</button>
     </div>
     <div class="bln-grid">${BULAN_PENDEK.map((b, i) => `<label class="bln-chk"><input type="checkbox" class="bln-item" ${s[i] === '1' ? 'checked' : ''}>${b}</label>`).join('')}</div>
@@ -153,21 +157,44 @@ const miniCalendar = mask => {
   return `<div class="mini-cal" title="${esc(jadwalText(s) || 'Belum dijadwalkan')}">${BULAN_PENDEK.map((b, i) => `<i class="${s[i] === '1' ? 'on' : ''}">${s[i] === '1' ? b[0] : ''}</i>`).join('')}</div><small>${esc(jadwalText(s) || 'Belum dijadwalkan')}</small>`;
 };
 
-/* ===== DATA SYNC (GAS / PREVIEW) ===== */
-async function loadLembagaData(lid) {
-  if (!lid) return;
-  activeLembagaId = lid;
-  const res = await api('load_data', { lembaga_id: lid });
-  D = Object.fromEntries(TABLES.map(t => [t, Array.isArray(res.data?.[t]) ? res.data[t] : []]));
+/* ===== DATA SYNC (SWR CACHE INSTAN + SINKRON LATAR BELAKANG) ===== */
+function applyLembagaData(rawData, lid) {
+  D = Object.fromEntries(TABLES.map(t => [t, Array.isArray(rawData?.[t]) ? rawData[t] : []]));
   if (!D.sekolah.length) {
-    D.sekolah = [{ id: lid, npsn: me.username, nama: '', alamat: '', desa: '', kecamatan: KECAMATAN_DEFAULT, kabupaten: KABUPATEN_DEFAULT, provinsi: PROVINSI_DEFAULT, kepala: '', nip_kepala: '', komite: '', tim: '', pagu_bos: 0, logo: '', dok: {} }];
+    D.sekolah = [{ id: lid, npsn: '', kode_lokasi: '', nama: me?.nama || '', alamat: '', desa: '', kecamatan: KECAMATAN_DEFAULT, kabupaten: KABUPATEN_DEFAULT, provinsi: PROVINSI_DEFAULT, kepala: '', nip_kepala: '', komite: '', tim: '', pagu_bos: 0, logo: '', dok: {} }];
   }
   if (typeof D.sekolah[0].dok === 'string') { try { D.sekolah[0].dok = JSON.parse(D.sekolah[0].dok || '{}'); } catch { D.sekolah[0].dok = {}; } }
+  cacheSet('lem:' + lid, D);
+}
+async function loadLembagaData(lid, allowSwr = true) {
+  if (!lid) return;
+  activeLembagaId = lid;
+  const cached = allowSwr ? cacheGet('lem:' + lid) : null;
+  if (cached) {
+    D = cached; tahunRapor = null;
+    // Revalidate diam-diam di latar belakang
+    api('load_data', { lembaga_id: lid }).then(res => {
+      if (activeLembagaId === lid && res.data) { applyLembagaData(res.data, lid); if (page !== 'sekolah') render(); }
+    }).catch(() => {});
+    return;
+  }
+  const res = await api('load_data', { lembaga_id: lid });
+  applyLembagaData(res.data, lid);
   tahunRapor = null;
 }
-async function loadMonitoring() {
+async function loadMonitoring(force = false) {
+  const cached = !force ? cacheGet('mon:all') : null;
+  if (cached) {
+    monitoringRows = cached;
+    api('admin_monitoring', { tahun: monYear }).then(res => {
+      monitoringRows = res.rows || []; cacheSet('mon:all', monitoringRows);
+      if (page === 'monitoring') render();
+    }).catch(() => {});
+    return;
+  }
   const res = await api('admin_monitoring', { tahun: monYear });
   monitoringRows = res.rows || [];
+  cacheSet('mon:all', monitoringRows);
 }
 async function loadAdminUsers() {
   const res = await api('admin_list_users');
@@ -178,6 +205,7 @@ async function save(t, rows) {
   const norm = rows.map(r => ({ ...r }));
   await api('save_rows', { table: t, lembaga_id: activeLembagaId, rows: norm });
   norm.forEach(r => { const i = D[t].findIndex(x => x.id === r.id); i < 0 ? D[t].push(r) : D[t][i] = r; });
+  cacheSet('lem:' + activeLembagaId, D);
 }
 async function remove(t, ids) {
   if (!ids.length) return;
@@ -186,13 +214,12 @@ async function remove(t, ids) {
   D[t] = D[t].filter(r => !set.has(r.id));
   if (t === 'rapor') { D.indikator = D.indikator.filter(r => !set.has(r.rapor_id)); D.rekomendasi = D.rekomendasi.filter(r => !set.has(r.rapor_id)); await idbDelFile(ids); }
   if (t === 'rkt') D.arkas = D.arkas.filter(r => !set.has(r.rkt_id));
+  cacheSet('lem:' + activeLembagaId, D);
 }
 
 /* ===== PARSER RAPOR EXCEL ===== */
 async function parseRapor(file) {
-  const X = window.XLSX;
-  const buf = await file.arrayBuffer();
-  const wb = X.read(buf.slice(0));
+  const X = window.XLSX, buf = await file.arrayBuffer(), wb = X.read(buf.slice(0));
   const rows = re => { const n = wb.SheetNames.find(s => re.test(s)); return n ? X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }) : null; };
   const lap = rows(/LAPORAN RAPOR/i), all = rows(/KESELURUHAN/i), pri = rows(/REKOM.*PRIORITAS/i);
   if (!lap || !all || !pri) throw new Error('Lembar "Laporan Rapor", "Rekom. Keseluruhan", atau "Rekom. Prioritas" tidak ditemukan.');
@@ -208,14 +235,14 @@ async function parseRapor(file) {
   return { tahun: title ? +title[1] : new Date().getFullYear(), nama_file: file.name, nama_sekolah: nm.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/^(Smp|Sma|Smk|Sd)\b/, x => x.toUpperCase()), ind, rek, buf };
 }
 function buildImport({ tahun, nama_file, ind, rek }) {
-  const raporObj = { id: uid(), tahun, nama_file, drive_file_id: '' };
+  const raporObj = { id: uid(), tahun, nama_file, drive_file_id: '', data_file_id: '' };
   const indikator = ind.map(([kodeI, nama, capaian, skor, skor_lalu, perubahan], i) => ({ id: uid(), rapor_id: raporObj.id, urut: i, kode: kodeI, nama, capaian, skor, skor_lalu, perubahan }));
   const rekomendasi = rek.map(({ v: [identifikasi, capaian, skor, akar_utama, akar, kegiatan, inspirasi, kegiatan_arkas], prioritas }, i) =>
     ({ id: uid(), rapor_id: raporObj.id, urut: i, identifikasi, capaian, skor, akar_utama, akar, kegiatan, inspirasi, kegiatan_arkas, prioritas }));
   return { rapor: raporObj, indikator, rekomendasi };
 }
 
-/* ===== AUTO GENERATE BENAHI, RKJM, RKT, ARKAS ===== */
+/* ===== AUTO GENERATE ===== */
 function guessSNP(text) {
   const t = String(text || '').toLowerCase();
   if (/asesmen|evaluasi|soal|ujian|raport/.test(t)) return 'Standar Penilaian';
@@ -232,8 +259,7 @@ function rktFromRek(r, urut) {
   return {
     id: uid(), tahun: tahunRKT(), urut, rekomendasi_id: r.id,
     jenis: 'Benahi', snp: guessSNP(r.kegiatan + ' ' + r.akar),
-    identifikasi: r.identifikasi, akar: r.akar, kegiatan: r.kegiatan,
-    inspirasi: r.kegiatan, implementasi: impl,
+    identifikasi: r.identifikasi, akar: r.akar, kegiatan: r.kegiatan, inspirasi: r.kegiatan, implementasi: impl,
     indikator_hasil: `Peningkatan capaian ${r.identifikasi.replace(/^\S+\s/, '')}`,
     jadwal_bulan: '011000110000', waktu: 'Feb, Mar, Jul, Agu',
     sasaran: 'Seluruh warga sekolah', pic: '', sumber_daya: arkasList(r.kegiatan_arkas).length ? 'BOS Reguler' : 'Dukungan sekolah',
@@ -259,32 +285,28 @@ async function generateRKJM() {
   const rows = Object.entries(grup).filter(([k]) => !have.has(k)).map(([k, list]) => {
     const i = level1().find(x => x.kode === kode(k)), base = i ? num(i.skor) : null;
     const t = y => base == null ? null : Math.min(100, Math.round((base + 3 * y) * 100) / 100);
-    const akar = [...new Set(list.map(r => r.akar))].join('; ');
-    return { id: uid(), awal, indikator: k, program: 'Penguatan ' + k.replace(/^\S+\s/, '') + (akar ? ' melalui perbaikan: ' + akar : ''), baseline: base, target1: t(1), target2: t(2), target3: t(3), target4: t(4) };
+    return { id: uid(), awal, indikator: k, program: 'Penguatan ' + k.replace(/^\S+\s/, '') + (list.length ? ' melalui perbaikan: ' + [...new Set(list.map(r => r.akar))].join('; ') : ''), baseline: base, target1: t(1), target2: t(2), target3: t(3), target4: t(4) };
   });
   await save('rkjm', rows);
   toast(rows.length ? rows.length + ' program RKJM dibuat' : 'Program RKJM sudah lengkap');
 }
 async function generateRKT() {
   if (benahis().length) {
-    const ada = new Set(rkts().map(r => r.identifikasi + '|' + kode(r.akar)));
-    let m = rkts().length;
+    const ada = new Set(rkts().map(r => r.identifikasi + '|' + kode(r.akar))); let m = rkts().length;
     const list = benahis().filter(b => b.th?.[0] === '1' && !ada.has(b.identifikasi + '|' + kode(b.akar))).map(b => {
       const rek = reks().find(r => r.identifikasi === b.identifikasi && kode(r.akar) === kode(b.akar)), biaya = !rek || arkasList(rek.kegiatan_arkas).length;
       return {
         id: uid(), tahun: tahunRKT(), urut: m++, rekomendasi_id: rek?.id || null,
         jenis: 'Benahi', snp: guessSNP(b.program + ' ' + b.kegiatan),
         identifikasi: b.identifikasi, akar: b.akar, kegiatan: b.program, inspirasi: b.kegiatan, implementasi: b.kegiatan,
-        indikator_hasil: `Capaian ${b.identifikasi.replace(/^\S+\s/, '')} meningkat`,
-        jadwal_bulan: '011000110000', waktu: 'Feb, Mar, Jul, Agu',
+        indikator_hasil: `Capaian ${b.identifikasi.replace(/^\S+\s/, '')} meningkat`, jadwal_bulan: '011000110000', waktu: 'Feb, Mar, Jul, Agu',
         berbiaya: biaya ? 'Ya' : 'Tidak', sasaran: 'Seluruh warga sekolah', pic: '', sumber_daya: biaya ? 'BOS Reguler' : 'Dukungan sekolah', kegiatan_arkas: rek?.kegiatan_arkas || ''
       };
     });
     await save('rkt', list);
-    return toast(list.length ? list.length + ' kegiatan RKT dibuat. Lengkapi SNP, indikator, jadwal & PIC.' : 'Semua benahi tahun pertama sudah ada di RKT');
+    return toast(list.length ? list.length + ' kegiatan RKT dibuat' : 'Semua benahi tahun pertama sudah ada di RKT');
   }
-  const have = new Set(rkts().map(r => r.identifikasi + '|' + r.akar));
-  let n = rkts().length;
+  const have = new Set(rkts().map(r => r.identifikasi + '|' + r.akar)); let n = rkts().length;
   const rows = reks().filter(r => r.prioritas && !have.has(r.identifikasi + '|' + r.akar)).map(r => rktFromRek(r, n++));
   await save('rkt', rows);
   toast(rows.length ? rows.length + ' kegiatan RKT ditambahkan' : 'Semua prioritas sudah ada di RKT');
@@ -303,13 +325,7 @@ async function generateARKAS() {
 /* ===== EKSPOR RAPOR PBD (RKJP + ARKAS) ===== */
 function pbdPayload() {
   const s = sekolah(), dk = dok();
-  const rkjp = rkts().map(r => ({
-    identifikasi: r.identifikasi || '',
-    akar: r.akar || '',
-    kegiatan: r.kegiatan || '',
-    implementasi: r.implementasi || r.inspirasi || '',
-    berbiaya: r.berbiaya === 'Tidak' ? 'Tidak' : 'Ya'
-  }));
+  const rkjp = rkts().map(r => ({ identifikasi: r.identifikasi || '', akar: r.akar || '', kegiatan: r.kegiatan || '', implementasi: r.implementasi || r.inspirasi || '', berbiaya: r.berbiaya === 'Tidak' ? 'Tidak' : 'Ya' }));
   const arkas = arkasRows().map(a => {
     const r = rkts().find(x => x.id === a.rkt_id) || {};
     const jumlah = Number(a.jumlah) || 0, harga = Number(a.harga) || 0;
@@ -337,47 +353,62 @@ async function exportRaporPBD(raporId) {
       a.href = URL.createObjectURL(new Blob([patched], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       a.download = outName; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-      return toast(`Berhasil! ${payload.rkjp.length} baris RKJP & ${payload.arkas.length} baris ARKAS diisi ke file Rapor asli.`);
+      return toast(`Berhasil! ${payload.rkjp.length} RKJP & ${payload.arkas.length} ARKAS diisi ke file Rapor asli.`);
     } catch (e) {
       console.error(e);
       exportRaporPbdFallback(payload, inds(), reks(), target.tahun);
-      return toast('Diekspor ke format standar (patch asli gagal: ' + e.message + ').');
+      return toast('Diekspor format standar (' + e.message + ').');
     }
   }
   exportRaporPbdFallback(payload, inds(), reks(), target.tahun);
-  toast('File Rapor PBD standar (RKJP + ARKAS terisi) berhasil diunduh.');
+  toast('File Rapor PBD standar (RKJP + ARKAS terisi) diunduh.');
 }
 
-/* ===== GRAFIK SVG ===== */
-function spark(a, b) {
-  if (a == null || b == null) return '';
-  const y = v => 30 - (v - Math.min(a, b)) / (Math.abs(a - b) || 1) * 24;
-  return `<svg width="60" height="34" aria-label="tren 2 tahun"><path d="M4 ${y(a)} L56 ${y(b)}" stroke="#2D2459" stroke-width="2" fill="none"/><circle cx="56" cy="${y(b)}" r="3" fill="#2D2459"/></svg>`;
+/* ===== VISUALISASI GAYA REFERENSI GAMBAR 1 ===== */
+function capsuleBars(list) {
+  const show = list.slice(0, 7);
+  if (!show.length) return '<p class="mut">Belum ada data skor indikator.</p>';
+  const w = 48, prevYear = (rapor()?.tahun || new Date().getFullYear()) - 1;
+  return `<svg viewBox="0 0 ${show.length * w} 164" style="width:100%" role="img" aria-label="Skor indikator utama">
+    ${show.map((i, n) => {
+      const v = Math.max(0, Math.min(100, num(i.skor) || 0));
+      const fillH = Math.max(8, v * 1.16);
+      const x = n * w + 14;
+      const color = tone(i.capaian) === 'bad' ? '#D9535E' : tone(i.capaian) === 'mid' ? '#6D7FEA' : '#4051B5';
+      return `<g>
+        <title>${esc(i.kode + ' ' + i.nama)}: ${esc(i.skor)}${i.skor_lalu ? ` (${prevYear}: ${esc(i.skor_lalu)})` : ''}</title>
+        <text x="${x + 10}" y="16" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1D223B">${fmt(num(i.skor))}</text>
+        <rect x="${x}" y="24" width="20" height="116" rx="10" fill="#DDE2F2"/>
+        <rect x="${x}" y="${140 - fillH}" width="20" height="${fillH}" rx="10" fill="${color}"/>
+        <text x="${x + 10}" y="156" font-size="9.5" font-weight="600" text-anchor="middle" fill="#737995">${esc(i.kode)}</text>
+      </g>`;
+    }).join('')}
+  </svg>`;
 }
-function bars(list) {
-  if (!list.length) return '<p class="mut">Belum ada data.</p>';
-  const w = 42, prevYear = (rapor()?.tahun || new Date().getFullYear()) - 1;
-  return `<div class="tw"><svg viewBox="0 0 ${list.length * w} 170" style="min-width:${list.length * 28}px;width:100%" role="img" aria-label="Skor indikator">${list.map((i, n) => {
-    const v = Math.min(100, num(i.skor)), l = num(i.skor_lalu), h = v * 1.3, c = { ok: '#5B4BFF', mid: '#A49BFF', bad: '#E0393E' }[tone(i.capaian)] || '#D9D7EE';
-    return `<g><title>${esc(i.kode + ' ' + i.nama)}: ${esc(i.skor)}${l != null ? ` (${prevYear}: ${esc(i.skor_lalu)})` : ''}</title><rect x="${n * w + 8}" y="${145 - h}" width="26" height="${h}" rx="5" fill="${c}"/>${l != null ? `<line x1="${n * w + 5}" x2="${n * w + 37}" y1="${145 - Math.min(100, l) * 1.3}" y2="${145 - Math.min(100, l) * 1.3}" stroke="#1F1B3D" stroke-width="2"/>` : ''}<text x="${n * w + 21}" y="161" font-size="9" text-anchor="middle" fill="#7C7A92">${esc(i.kode)}</text></g>`;
-  }).join('')}</svg></div><small>Ungu tua: Baik · ungu muda: Sedang · merah: Kurang · garis: skor ${prevYear}</small>`;
-}
-function area() {
-  const v = BULAN.map(b => arkasRows().filter(a => a.bulan === b).reduce((s, a) => s + Number(a.total || 0), 0)), max = Math.max(...v, 1);
-  const p = v.map((x, i) => `${10 + i * 27},${100 - x / max * 85}`).join(' ');
-  return `<svg viewBox="0 0 317 118" style="width:100%" role="img" aria-label="Anggaran per bulan"><polygon points="10,100 ${p} 307,100" fill="#C9D4FB"/><polyline points="${p}" fill="none" stroke="#5B4BFF" stroke-width="2"/>${BULAN.map((b, i) => `<text x="${10 + i * 27}" y="114" font-size="8" text-anchor="middle" fill="#7C7A92">${b.slice(0, 3)}<title>${b}: ${rp(v[i])}</title></text>`).join('')}</svg>`;
+function donutRing(pct, label) {
+  const p = Math.max(0, Math.min(100, Math.round(pct)));
+  const r = 24, c = 2 * Math.PI * r, dash = (p / 100) * c;
+  return `<div class="ring-item">
+    <svg width="60" height="60" viewBox="0 0 60 60" aria-label="${esc(label)} ${p}%">
+      <circle cx="30" cy="30" r="${r}" fill="none" stroke="#E2E6F5" stroke-width="6.5"/>
+      <circle cx="30" cy="30" r="${r}" fill="none" stroke="${p >= 100 ? '#3E50A3' : p >= 50 ? '#5567E8' : '#8F9DF2'}" stroke-width="6.5" stroke-linecap="round"
+        stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 30 30)"/>
+      <text x="30" y="34" font-size="11.5" font-weight="800" text-anchor="middle" fill="#1D223B">${p}%</text>
+    </svg>
+    <small>${esc(label)}</small>
+  </div>`;
 }
 
 /* ===== PROFIL SEKOLAH ===== */
 const PROFIL = [
-  ['Identitas satuan pendidikan', [['nama', 'Nama satuan pendidikan'], ['npsn', 'NPSN'], ['nss', 'NSS'], ['akreditasi', 'Akreditasi'], ['alamat', 'Alamat jalan'], ['desa', 'Desa/Kelurahan'], ['kecamatan', 'Kecamatan'], ['kabupaten', 'Kabupaten/Kota'], ['provinsi', 'Provinsi'], ['kode_pos', 'Kode pos'], ['telepon', 'Telepon'], ['email', 'Email', 'email'], ['website', 'Website']]],
+  ['Identitas satuan pendidikan', [['nama', 'Nama satuan pendidikan'], ['npsn', 'NPSN'], ['kode_lokasi', 'Kode Lokasi'], ['nss', 'NSS'], ['akreditasi', 'Akreditasi'], ['alamat', 'Alamat jalan'], ['desa', 'Desa/Kelurahan'], ['kecamatan', 'Kecamatan'], ['kabupaten', 'Kabupaten/Kota'], ['provinsi', 'Provinsi'], ['kode_pos', 'Kode pos'], ['telepon', 'Telepon'], ['email', 'Email', 'email'], ['website', 'Website']]],
   ['Instansi pembina', [['pemda', 'Nama pemerintah daerah'], ['dinas', 'Nama dinas'], ['kadin', 'Kepala Dinas'], ['ucapan', 'Ucapan terima kasih (satu pihak per baris)', 'area']]],
   ['Penanda tangan dan tim', [['kepala', 'Kepala sekolah'], ['nip_kepala', 'NIP kepala sekolah'], ['pengawas', 'Pengawas pembina'], ['nip_pengawas', 'NIP pengawas'], ['komite', 'Ketua komite'], ['bendahara', 'Bendahara BOS'], ['nip_bendahara', 'NIP bendahara'], ['tim', 'Tim penyusun (Nama - Jabatan, satu per baris)', 'area']]],
   ['Pengesahan dan verifikasi', [['tempat', 'Tempat pengesahan'], ['tgl_pengesahan', 'Tanggal pengesahan', 'date'], ['tgl_verif_mulai', 'Verifikasi mulai', 'date'], ['tgl_verif_selesai', 'Verifikasi selesai', 'date']]],
   ['Visi, misi, dan tujuan', [['visi', 'Visi', 'area'], ['misi', 'Misi (satu butir per baris)', 'area'], ['tujuan', 'Tujuan sekolah (satu butir per baris)', 'area'], ['target_tujuan', 'Target capaian tujuan (satu butir per baris)', 'area']]],
   ['Anggaran dan monitoring', [['pagu_bos', 'Pagu BOS setahun (Rp)', 'number'], ['sebelum', 'Monev tahap 2: kondisi sebelum memakai Rapor', 'area']]]
 ];
-const KOLOM_SEKOLAH = ['nama', 'npsn', 'alamat', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'kepala', 'nip_kepala', 'komite', 'tim', 'pagu_bos'];
+const KOLOM_SEKOLAH = ['nama', 'npsn', 'kode_lokasi', 'alamat', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'kepala', 'nip_kepala', 'komite', 'tim', 'pagu_bos'];
 const WAJIB = ['nama', 'npsn', 'alamat', 'kabupaten', 'pemda', 'dinas', 'kepala', 'nip_kepala', 'pengawas', 'nip_pengawas', 'komite', 'tim', 'tempat', 'tgl_pengesahan', 'visi', 'misi', 'tujuan', 'pagu_bos'];
 const pv = k => (KOLOM_SEKOLAH.includes(k) ? sekolah()[k] : dok()[k]) ?? '';
 const labelProfil = k => PROFIL.flatMap(g => g[1]).find(f => f[0] === k)?.[1] || k;
@@ -401,13 +432,12 @@ async function resizeLogo(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-/* ===== VERIFIKASI HELPER UI ===== */
 function verifBannerHtml() {
   const v = verifLatest(), st = v?.status || 'Draft';
   const boxCls = st === 'Disetujui' ? 'ok-box' : st === 'Perlu Revisi' ? 'bad-box' : st === 'Diajukan' ? 'info-box' : 'warn';
   const actions = isAdmin()
-    ? act('modal-verif', 'Verifikasi / Beri Catatan', '', 'sm')
-    : (st === 'Draft' || st === 'Perlu Revisi' ? act('ajukan-verif', 'Ajukan Verifikasi ke Admin Kec.', '', 'sm ok') : '');
+    ? act('modal-verif', 'Verifikasi / Catatan', '', 'sm')
+    : (st === 'Draft' || st === 'Perlu Revisi' ? act('ajukan-verif', 'Ajukan Verifikasi', '', 'sm ok') : '');
   return `<div class="${boxCls}"><div class="row"><div><b>Status RKT ${ta(tahunRKT())}:</b> ${statusBadge(st)} ${v?.reviewer_nama ? `<small>• ${esc(v.reviewer_nama)} (${new Date(v.created_at).toLocaleDateString('id-ID')})</small>` : ''}${v?.catatan ? `<p style="margin-top:4px">${esc(v.catatan)}</p>` : ''}</div><div class="tools">${actions}${verifLogs().length ? act('show-vlog', `Riwayat (${verifLogs().length})`, '', 'sm alt') : ''}</div></div></div>`;
 }
 
@@ -419,77 +449,150 @@ const PAGES = {
     const disetujui = monitoringRows.filter(r => r.status === 'Disetujui').length;
     const menunggu = monitoringRows.filter(r => r.status === 'Diajukan').length;
     const list = monitoringRows.filter(r => {
-      const hitQ = !q || (r.npsn + ' ' + r.nama + ' ' + r.kepala).toLowerCase().includes(q.toLowerCase());
+      const hitQ = !q || (r.npsn + ' ' + r.kode_lokasi + ' ' + r.nama + ' ' + r.kepala).toLowerCase().includes(q.toLowerCase());
       const hitF = !monFilter || (monFilter === 'NO_RAPOR' ? !r.rapor_tahun : r.status === monFilter);
       return hitQ && hitF;
     });
     return `<div class="stack">
+      <div class="hero-card">
+        <div>
+          <h2>Halo, ${esc(me.nama)}!</h2>
+          <p>Pantau progres Rapor Pendidikan, RKT, ARKAS, dan verifikasi dari <b>${total}</b> lembaga terdaftar secara real-time.</p>
+          <button type="button" class="hero-link" data-act="go" data-id="akun">Kelola akun & update NPSN →</button>
+        </div>
+        ${heroDeskSvg('light')}
+      </div>
       <div class="g4">
-        <div class="stat"><small>Total Lembaga</small><b>${total}</b><small>Kecamatan Ambulu</small></div>
+        <div class="stat hi"><small>Total Lembaga</small><b>${total}</b><small>Terdaftar resmi</small></div>
         <div class="stat"><small>Sudah Upload Rapor</small><b>${adaRapor}/${total}</b><small>${total ? Math.round(adaRapor / total * 100) : 0}% selesai</small></div>
         <div class="stat"><small>RKT Disetujui</small><b>${disetujui}</b><small>Tahun ${ta(monYear)}</small></div>
         <div class="stat"><small>Menunggu Verifikasi</small><b>${menunggu}</b><small>Status Diajukan</small></div>
       </div>
       <div class="card stack">
         <div class="row">
-          <div class="tabs" style="margin:0;border:0">
-            ${[['', 'Semua'], ['Diajukan', 'Menunggu'], ['Perlu Revisi', 'Perlu Revisi'], ['Disetujui', 'Disetujui'], ['Draft', 'Draft'], ['NO_RAPOR', 'Belum Rapor']].map(([k, l]) => `<button class="tab ${monFilter === k ? 'on' : ''}" data-act="mon-tab" data-id="${k}">${l}</button>`).join('')}
+          <div class="tabs">
+            ${[['', 'Semua'], ['Diajukan', 'Menunggu'], ['Perlu Revisi', 'Revisi'], ['Disetujui', 'Disetujui'], ['Draft', 'Draft'], ['NO_RAPOR', 'Belum Rapor']].map(([k, l]) => `<button class="tab ${monFilter === k ? 'on' : ''}" data-act="mon-tab" data-id="${k}">${l}</button>`).join('')}
           </div>
           <div class="tools">${act('mon-refresh', 'Muat Ulang', '', 'sm alt')}${act('mon-excel', 'Rekap Excel', '', 'sm')}</div>
         </div>
-        ${table(['No', 'NPSN', 'Nama Lembaga', 'Rapor', 'Lit / Num / Kar', 'RKT (B/R)', 'Anggaran vs Pagu', 'Status', 'Aksi'],
+        ${table(['No', 'Lembaga & Kode', 'Rapor', 'Lit / Num / Kar', 'RKT (B/R)', 'Anggaran vs Pagu', 'Status', 'Aksi'],
           list.map((r, i) => `<tr>
             <td>${i + 1}</td>
-            <td><code>${esc(r.npsn)}</code></td>
-            <td><b>${esc(r.nama)}</b><br><small>${esc(r.kepala || 'Kepala belum diisi')}</small></td>
+            <td><b>${esc(r.nama)}</b><br><small>${r.npsn ? 'NPSN ' + esc(r.npsn) : '<span class="tag mid">NPSN belum diisi</span>'} ${r.kode_lokasi ? '• ' + esc(r.kode_lokasi) : ''}</small></td>
             <td>${r.rapor_tahun ? `<span class="tag ok">${r.rapor_tahun}</span>` : '<span class="tag bad">Belum</span>'}</td>
-            <td><small>L: <b>${esc(r.literasi)}</b><br>N: <b>${esc(r.numerasi)}</b><br>K: <b>${esc(r.karakter)}</b></small></td>
+            <td><small>L: <b>${esc(r.literasi)}</b> · N: <b>${esc(r.numerasi)}</b> · K: <b>${esc(r.karakter)}</b></small></td>
             <td><b>${r.jml_rkt}</b> <small>(${r.jml_benahi}B/${r.jml_rutin}R)</small></td>
-            <td>${rp(r.total_arkas)}<br><small>${r.pagu_bos ? 'Pagu ' + rp(r.pagu_bos) : 'Pagu belum diisi'}</small></td>
-            <td>${statusBadge(r.status)}${r.catatan ? `<br><small>${esc(r.catatan.slice(0, 48))}${r.catatan.length > 48 ? '…' : ''}</small>` : ''}</td>
-            <td><div class="tools">${act('open-lembaga', 'Buka Data', r.id, 'sm')}${act('mon-verif', 'Verifikasi', r.id, 'sm alt')}</div></td>
+            <td class="num">${rp(r.total_arkas)}<br><small>${r.pagu_bos ? 'Pagu ' + rp(r.pagu_bos) : 'Pagu -'}</small></td>
+            <td>${statusBadge(r.status)}${r.catatan ? `<br><small>${esc(r.catatan.slice(0, 42))}${r.catatan.length > 42 ? '…' : ''}</small>` : ''}</td>
+            <td><div class="tools">${act('open-lembaga', 'Buka', r.id, 'sm')}${act('mon-verif', 'Verifikasi', r.id, 'sm alt')}</div></td>
           </tr>`), 'Tidak ada lembaga yang sesuai filter.')}
       </div>
     </div>`;
   },
 
   akun() {
-    const list = adminUsers.filter(u => !q || (u.username + ' ' + u.nama + ' ' + u.nama_lembaga).toLowerCase().includes(q.toLowerCase()));
+    const list = adminUsers.filter(u => !q || (u.username + ' ' + u.nama + ' ' + u.nama_lembaga + ' ' + u.npsn + ' ' + u.kode_lokasi).toLowerCase().includes(q.toLowerCase()));
     return `<div class="stack">
-      <div class="tools">${act('edit-user', '+ Tambah 1 Akun', '', '')}${act('bulk-users', 'Import Massal 48 Lembaga', '', 'alt')}${act('akun-refresh', 'Muat Ulang', '', 'alt')}</div>
+      <div class="tools">
+        ${act('edit-user', '+ Tambah 1 Akun', '', '')}
+        ${act('bulk-npsn', 'Isi NPSN & Reset PW ke NPSN', '', 'ok')}
+        ${act('bulk-users', 'Import Massal Lembaga', '', 'alt')}
+        ${act('akun-refresh', 'Muat Ulang', '', 'alt')}
+      </div>
+      <div class="info-box"><b>Info Whitelist 40 SDN:</b> Seluruh akun resmi dapat login memakai <b>Nama Lembaga</b>, <b>Kode Lokasi</b>, atau <b>NPSN</b>. Gunakan tombol <b>Isi NPSN & Reset PW ke NPSN</b> untuk menetapkan NPSN sebagai kode akses awal (lembaga wajib menggantinya sendiri saat login pertama).</div>
       <div class="card stack">
         <h2>Daftar Akun Pengguna (${adminUsers.length})</h2>
-        ${table(['No', 'NPSN / Username', 'Nama / Lembaga', 'Role', 'Status', 'Aksi'],
+        ${table(['No', 'Lembaga / Akun', 'NPSN', 'Kode Lokasi', 'Role', 'Status', 'Aksi'],
           list.map((u, i) => `<tr>
             <td>${i + 1}</td>
-            <td><code>${esc(u.username)}</code></td>
-            <td><b>${esc(u.nama_lembaga || u.nama)}</b>${u.nama_lembaga && u.nama !== u.nama_lembaga ? `<br><small>${esc(u.nama)}</small>` : ''}</td>
+            <td><b>${esc(u.nama_lembaga || u.nama)}</b><br><small>Login: <code>${esc(u.username)}</code></small></td>
+            <td>${u.npsn ? `<code>${esc(u.npsn)}</code>` : '<small class="mut">-</small>'}</td>
+            <td><small><code>${esc(u.kode_lokasi || '-')}</code></small></td>
             <td><span class="tag ${u.role === 'admin' ? 'pri' : 'info'}">${u.role === 'admin' ? 'Admin Kec.' : 'Lembaga'}</span></td>
-            <td>${u.aktif ? '<span class="tag ok">Aktif</span>' : '<span class="tag bad">Nonaktif</span>'} ${u.wajib_ganti_pw ? '<span class="tag mid">Wajib ganti PW</span>' : ''}</td>
-            <td><div class="tools">${act('edit-user', 'Ubah / Reset PW', u.id, 'sm alt')}${u.id !== me.id ? act('del-user', 'Hapus', u.id, 'sm del') : ''}</div></td>
+            <td>${u.aktif ? '<span class="tag ok">Aktif</span>' : '<span class="tag bad">Nonaktif</span>'} ${u.wajib_ganti_pw ? '<span class="tag mid">Wajib ganti</span>' : ''}</td>
+            <td><div class="tools">${act('edit-user', 'Ubah / PW', u.id, 'sm alt')}${u.id !== me.id ? act('del-user', 'Hapus', u.id, 'sm del') : ''}</div></td>
           </tr>`), 'Belum ada akun.')}
       </div>
     </div>`;
   },
 
   dashboard() {
-    const grup = [...new Set(reks().filter(r => r.prioritas).map(r => kode(r.identifikasi)))].slice(0, 3).map(k => level1().find(i => i.kode === k)).filter(Boolean);
-    const dist = ['Baik', 'Sedang', 'Kurang'].map(c => [c, level1().filter(i => String(i.capaian).startsWith(c)).length]);
-    const pagu = Number(sekolah().pagu_bos || 0), tot = totalArkas(), warn = perhatian();
-    if (!rapor()) return `<div class="stack">${verifBannerHtml()}<div class="card"><h2>Belum ada data rapor</h2><p class="mut">Mulai dari menu Upload Rapor untuk mengunggah file Rapor Pendidikan (.xlsx).</p><br>${act('go', 'Upload Rapor', 'upload', '')}</div></div>`;
-    return `<div class="stack">${verifBannerHtml()}<div class="cols"><div class="stack">
-      <div class="g3">${grup.map(i => `<div class="stat"><small>${esc(i.kode + ' ' + i.nama)}</small><div class="row"><b>${esc(i.skor)}</b>${spark(num(i.skor_lalu), num(i.skor))}</div><small>${delta(i) == null ? 'Tanpa pembanding' : (delta(i) >= 0 ? '▲ Naik ' : '▼ Turun ') + fmt(Math.abs(delta(i)))}</small> ${badge(i.capaian)}</div>`).join('')}</div>
-      ${warn.length ? `<div class="warn"><h3>Perlu perhatian, belum masuk prioritas</h3>${warn.map(i => `<div class="row"><span>${esc(i.kode + ' ' + i.nama)}: <b>${esc(i.skor)}</b> ${esc(i.perubahan)}</span>${act('prio', 'Tambah ke RKT', i.kode)}</div>`).join('')}</div>` : ''}
-      <div class="card stack"><h2>Skor indikator ${rapor().tahun}</h2>${bars(level1().filter(i => num(i.skor) != null))}</div>
-      <div class="card stack"><div class="row"><h2>Ringkasan RKT ${ta(tahunRKT())}</h2>${act('go', 'Buka RKT', 'rkt')}</div>${table(['No', 'Jenis / SNP', 'Kegiatan', 'Jadwal', 'Anggaran'], rkts().slice(0, 8).map((r, n) => {
-        const s = sumArkasByRkt(r.id);
-        return `<tr><td>${n + 1}</td><td><span class="tag ${r.jenis === 'Rutin' ? 'info' : 'pri'}">${esc(r.jenis || 'Benahi')}</span><br><small>${esc(SNP_SHORT[r.snp] || '-')}</small></td><td>${esc(r.kegiatan)}</td><td><small>${esc(jadwalText(r.jadwal_bulan) || r.waktu || '-')}</small></td><td>${r.berbiaya !== 'Ya' ? '<span class="tag">Tanpa biaya</span>' : s ? `<span class="tag ok">${rp(s)}</span>` : '<span class="tag mid">Belum dirinci</span>'}</td></tr>`;
-      }), 'RKT belum dibuat. Buka menu RKT lalu buat dari prioritas.')}</div>
-    </div><div class="stack">
-      <div class="card stack"><h2>Sebaran capaian</h2>${dist.map(([c, n]) => `<div><div class="row">${badge(c)}<b>${n} indikator</b></div><div style="height:8px;border-radius:9px;background:#EEEDF7;margin-top:5px"><div style="height:8px;border-radius:9px;background:#5B4BFF;width:${n / Math.max(1, dist.reduce((s, d) => s + d[1], 0)) * 100}%"></div></div></div>`).join('')}</div>
-      <div class="card stack" style="background:#DAE2FD"><h2>Anggaran ARKAS ${tahunRKT()}</h2><div><small>Total direncanakan</small><h1>${rp(tot)}</h1><small>${pagu ? `Pagu BOS ${rp(pagu)} · sisa ${rp(pagu - tot)}` : 'Pagu BOS belum diisi di menu Sekolah'}</small></div>${area()}</div>
-      <div class="card stack" style="background:#DAEAEA"><h3>Status dokumen</h3>${[['Rapor', D.rapor.length], ['Benahi', benahis().length], ['RKJM', D.rkjm.length], ['RKT', rkts().length], ['ARKAS', arkasRows().length]].map(([n, c]) => `<div class="row"><span>${n}</span><span class="tag ${c ? 'ok' : 'mid'}">${c ? c + ' data' : 'Belum'}</span></div>`).join('')}<div class="row"><span>Verifikasi Kec.</span>${statusBadge(verifLatest()?.status || 'Draft')}</div></div>
-    </div></div></div>`;
+    const s = sekolah(), l1 = level1(), scored = l1.filter(i => num(i.skor) != null);
+    const avg = scored.length ? scored.reduce((t, i) => t + (num(i.skor) || 0), 0) / scored.length : 0;
+    const pagu = Number(s.pagu_bos || 0), tot = totalArkas();
+    const profPct = Math.round(((WAJIB.length - belumDiisi().length) / WAJIB.length) * 100);
+    const rkList = rkts(), nYa = rkList.filter(r => r.berbiaya === 'Ya').length;
+    const nOk = rkList.filter(r => r.berbiaya === 'Ya' && sumArkasByRkt(r.id) > 0).length;
+    const rings = [
+      [D.rapor.length ? 100 : 0, 'Rapor Pendidikan'],
+      [benahis().length ? 100 : 0, 'Tabel Benahi'],
+      [D.rkjm.length ? 100 : 0, 'RKJM 4 Tahun'],
+      [rkList.length ? 100 : 0, 'RKT (RKJP)'],
+      [nYa ? (nOk / nYa) * 100 : (arkasRows().length ? 100 : 0), 'Sinkron ARKAS'],
+      [profPct, 'Profil Sekolah']
+    ];
+    const monthly = BULAN.map((b, i) => ({ b, i, sum: arkasRows().filter(a => a.bulan === b).reduce((t, a) => t + Number(a.total || 0), 0) })).filter(x => x.sum > 0);
+    const warn = perhatian();
+
+    return `<div class="dash-grid">
+      <div class="stack">
+        <div class="hero-card">
+          <div>
+            <h2>Halo, ${esc(s.nama || me.nama)}!</h2>
+            <p>${!rapor() ? 'Belum ada data Rapor Pendidikan. Unggah file .xlsx Rapor PBD untuk memulai perencanaan otomatis.' : `Anda memiliki <b>${rkList.length} kegiatan RKT</b> (${rkList.filter(r => r.jenis === 'Rutin').length} rutin) dan <b>${warn.length} indikator</b> perlu perhatian.`}</p>
+            <button type="button" class="hero-link" data-act="go" data-id="${!rapor() ? 'upload' : 'rkt'}">${!rapor() ? 'Upload Rapor sekarang →' : 'Tinjau RKT & Jadwal →'}</button>
+          </div>
+          ${heroDeskSvg('light')}
+        </div>
+
+        <div class="dash-mid">
+          <div class="panel">
+            <div class="row"><h3>Capaian Indikator</h3><span class="tag pri">${rapor()?.tahun || 'Belum ada'}</span></div>
+            <div class="perf-head">
+              <div class="perf-big"><b>${scored.length ? fmt(Math.round(avg * 10) / 10) : '-'}</b><span>Rata-rata skor<br>indikator utama</span></div>
+              ${act('go', 'Semua', 'analisis', 'pill')}
+            </div>
+            ${capsuleBars(scored)}
+          </div>
+          <div class="panel">
+            <div class="row"><h3>Progres Dokumen</h3><span class="tag">${ta(tahunRKT())}</span></div>
+            <div class="rings-grid">${rings.map(([p, l]) => donutRing(p, l)).join('')}</div>
+          </div>
+        </div>
+
+        <div class="panel stack">
+          <div class="row"><h3>Kegiatan RKT Prioritas</h3><button type="button" class="hero-link" data-act="go" data-id="rkt">Lihat semua →</button></div>
+          ${rkList.length ? rkList.slice(0, 4).map((r, i) => {
+            const sum = sumArkasByRkt(r.id);
+            return `<div class="sub-card">
+              <div class="sc-ico">${i + 1}</div>
+              <div class="sc-body"><b>${esc(r.kegiatan)}</b><small>${esc(r.jenis || 'Benahi')} • ${esc(SNP_SHORT[r.snp] || 'SNP belum diatur')} • ${esc(jadwalText(r.jadwal_bulan) || r.waktu || '-')}</small></div>
+              <span class="tag ${r.berbiaya !== 'Ya' ? '' : sum ? 'ok' : 'mid'}">${r.berbiaya !== 'Ya' ? 'Tanpa biaya' : sum ? rp(sum) : 'Belum dirinci'}</span>
+            </div>`;
+          }).join('') : `<p class="mut">Belum ada kegiatan RKT. Buka menu RKT untuk mengisi otomatis dari prioritas.</p>`}
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="panel">
+          <div class="row"><h3>Rencana Anggaran</h3><small>${pagu ? 'Sisa ' + rp(pagu - tot) : 'Pagu belum diisi'}</small></div>
+          <div style="margin:6px 0 10px"><b style="font-size:22px;letter-spacing:-.02em">${rp(tot)}</b><br><small>${pagu ? `dari Pagu BOS ${rp(pagu)}` : 'Total anggaran ARKAS direncanakan'}</small></div>
+          <div class="tl">
+            ${monthly.length ? monthly.slice(0, 4).map((m, idx) => `<div class="tl-item ${idx === 0 ? 'active' : ''}">
+              <div class="tl-ico">${icon('cal', 15)}</div>
+              <div><b>${esc(m.b)}</b><small>${arkasRows().filter(a => a.bulan === m.b).length} item belanja</small></div>
+              <div class="tl-val">${rp(m.sum)}</div>
+            </div>`).join('') : `<div class="tl-item active"><div class="tl-ico">${icon('money', 15)}</div><div><b>Belum ada belanja ARKAS</b><small>Lengkapi rincian di menu ARKAS</small></div></div>`}
+          </div>
+        </div>
+
+        <div class="panel stack">
+          <div class="row"><h3>Verifikasi Kecamatan</h3>${statusBadge(verifLatest()?.status || 'Draft')}</div>
+          ${verifLatest()?.catatan ? `<div class="log-item ${verifLatest().status === 'Perlu Revisi' ? 'rev' : verifLatest().status === 'Disetujui' ? 'ok' : ''}"><small>${esc(verifLatest().reviewer_nama)}</small><p style="font-size:12px">${esc(verifLatest().catatan)}</p></div>` : `<small>Belum ada catatan verifikasi dari Admin Kecamatan.</small>`}
+          ${isAdmin() ? act('modal-verif', 'Verifikasi / Beri Catatan', '', '') : (['Draft', 'Perlu Revisi'].includes(verifLatest()?.status || 'Draft') ? act('ajukan-verif', 'Ajukan Verifikasi', '', 'ok') : '')}
+        </div>
+      </div>
+    </div>`;
   },
 
   sekolah() {
@@ -497,7 +600,7 @@ const PAGES = {
     const f = ([k, l, t = 'text']) => `<div ${t === 'area' ? 'style="grid-column:1/-1"' : ''}><label for="s_${k}">${l}</label>${t === 'area' ? `<textarea id="s_${k}" name="${k}">${esc(pv(k))}</textarea>` : `<input id="s_${k}" name="${k}" type="${t}" value="${esc(pv(k))}" ${t === 'number' ? 'min="0"' : ''}>`}</div>`;
     const dana = [0, 1, 2, 3].map(i => { const x = dok().dana?.[i] || {}, th = tahunRKT() + i; return `<div><label for="df${i}">Fokus ${ta(th)}</label><input id="df${i}" name="dana_fokus${i}" value="${esc(x.fokus)}"></div><div><label for="dn${i}">Estimasi ${ta(th)} (Rp)</label><input id="dn${i}" name="dana_nilai${i}" type="number" min="0" value="${esc(x.nilai)}"></div>`; }).join('');
     return `<form class="stack" id="fSekolah">
-      <div class="card tools"><div class="logobox">${logoImg() || '<small>Belum ada logo</small>'}</div><div><label for="fLogo">Logo sekolah (PNG, JPG, WEBP)</label><input type="file" id="fLogo" accept="image/png,image/jpeg,image/webp" style="max-width:280px">${sekolah().logo ? `<div style="margin-top:6px">${act('del-logo', 'Hapus logo', '', 'sm del')}</div>` : ''}</div></div>
+      <div class="panel tools"><div class="logobox">${logoImg() || '<small>Belum ada logo</small>'}</div><div><label for="fLogo">Logo sekolah (PNG, JPG, WEBP)</label><input type="file" id="fLogo" accept="image/png,image/jpeg,image/webp" style="max-width:280px;background:#fff">${sekolah().logo ? `<div style="margin-top:6px">${act('del-logo', 'Hapus logo', '', 'sm del')}</div>` : ''}</div></div>
       ${kurang.length ? `<div class="warn">Belum diisi untuk Dokumen PBD: ${kurang.map(k => esc(labelProfil(k).replace(/ \(.*/, ''))).join(', ')}.</div>` : ''}
       ${PROFIL.map(([g, list]) => `<div class="card stack"><h2>${g}</h2><div class="g2">${list.map(f).join('')}${g.startsWith('Anggaran') ? dana : ''}</div></div>`).join('')}
       <div><button class="btn">Simpan Profil</button></div>
@@ -506,7 +609,7 @@ const PAGES = {
 
   upload() {
     return `<div class="stack">
-      <div class="drop" id="drop"><h2>Unggah file Rapor Pendidikan (.xlsx)</h2><p class="mut">Unduhan "Rapor PBD" satuan pendidikan. File asli disimpan ke Google Drive & cache perangkat untuk Export RKJP/ARKAS otomatis.</p><br><input type="file" id="fRapor" accept=".xlsx" aria-label="File rapor" style="max-width:320px"></div>
+      <div class="drop" id="drop"><h2>Unggah file Rapor Pendidikan (.xlsx)</h2><p class="mut">Indikator & rekomendasi disimpan sebagai JSON ringan di Google Drive (super cepat untuk 40+ sekolah bersamaan). File Excel asli diunggah di latar belakang.</p><br><input type="file" id="fRapor" accept=".xlsx" aria-label="File rapor" style="max-width:340px;background:#fff"></div>
       ${parsed ? `<div class="card stack"><div class="row"><div><h2>Pratinjau: ${esc(parsed.nama_file)}</h2><small>Tahun ${parsed.tahun} · ${parsed.ind.length} indikator · ${parsed.rek.length} rekomendasi · ${parsed.rek.filter(r => r.prioritas).length} prioritas</small></div>${act('import', 'Simpan ke Database', '', '')}</div>${table(['Prioritas', 'Skor', 'Akar masalah'], parsed.rek.filter(r => r.prioritas).map(r => `<tr><td>${esc(r.v[0])}</td><td>${esc(r.v[2])}</td><td>${esc(r.v[4])}</td></tr>`))}</div>` : ''}
       <div class="card stack"><h2>Rapor tersimpan</h2>${table(['Tahun', 'File', 'Indikator', 'Template Excel', 'Aksi'], D.rapor.map(r => `<tr><td>${r.tahun}</td><td>${esc(r.nama_file)}</td><td>${D.indikator.filter(i => i.rapor_id === r.id).length}</td><td>${fileKeys.has(r.id) || r.drive_file_id ? '<span class="tag ok">Siap export</span>' : '<span class="tag mid">Belum ada</span>'}</td><td><div class="tools">${act('export-pbd', 'Export PBD', r.id, 'sm')}${act('attach-tpl', fileKeys.has(r.id) || r.drive_file_id ? 'Ganti template' : 'Pasang file', r.id, 'sm alt')}${act('del-rapor', 'Hapus', r.id, 'sm del')}</div></td></tr>`))}<input type="file" id="fTpl" accept=".xlsx" style="display:none"></div>
     </div>`;
@@ -521,72 +624,46 @@ const PAGES = {
     } else {
       body = table(['Kode', 'Indikator', 'Capaian', `Skor ${rapor()?.tahun || ''}`, 'Tahun lalu', 'Perubahan', filter ? '' : 'Aksi'], inds().filter(i => (i.kode.split('.').length === (filter ? 3 : 2)) && hit(i.kode + ' ' + i.nama + ' ' + i.capaian)).map(i => `<tr><td>${esc(i.kode)}</td><td>${esc(i.nama)}</td><td>${badge(i.capaian)}</td><td>${esc(i.skor)}</td><td>${esc(i.skor_lalu)}</td><td>${esc(i.perubahan)}</td><td>${!filter && num(i.skor) != null ? act('prio', 'Jadikan prioritas', i.kode) : ''}</td></tr>`));
     }
-    return `<div class="card"><div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>${body}</div>`;
+    return `<div class="card stack"><div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>${body}</div>`;
   },
 
   benahi() {
-    return `<div class="stack"><div class="tools">${act('gen-benahi', 'Isi otomatis dari prioritas', '', '')}${act('edit-benahi', 'Tambah baris', '')}</div>
-      <div class="card stack"><h2>Identifikasi, Refleksi, dan Benahi ${ta(tahunRKT())}</h2>${table(['No', 'Identifikasi', 'Capaian', 'Skor', 'Refleksi (L2)', 'Program benahi', 'Kegiatan benahi', 'Tahun', ''], benahis().map((b, i) => `<tr><td>${i + 1}</td><td>${esc(b.identifikasi)}</td><td>${badge(b.capaian)}</td><td>${esc(b.skor)}</td><td>${esc(b.akar)}</td><td style="min-width:170px">${esc(b.program)}</td><td style="min-width:210px">${esc(b.kegiatan)}</td><td>${[...(b.th || '')].map((v, n) => v === '1' ? 'Th' + (n + 1) : '').filter(Boolean).join(', ')}</td><td>${edits('benahi', b.id)}</td></tr>`), 'Belum ada data. Unggah rapor lalu tekan "Isi otomatis dari prioritas".')}</div></div>`;
+    return `<div class="stack"><div class="tools">${act('gen-benahi', 'Isi otomatis dari prioritas', '', '')}${act('edit-benahi', '+ Tambah baris', '', 'alt')}</div>
+      <div class="card stack"><h2>Identifikasi, Refleksi, dan Benahi ${ta(tahunRKT())}</h2>${table(['No', 'Identifikasi', 'Capaian', 'Skor', 'Refleksi (L2)', 'Program benahi', 'Kegiatan benahi', 'Tahun', ''], benahis().map((b, i) => `<tr><td>${i + 1}</td><td>${esc(b.identifikasi)}</td><td>${badge(b.capaian)}</td><td>${esc(b.skor)}</td><td>${esc(b.akar)}</td><td style="min-width:170px">${esc(b.program)}</td><td style="min-width:210px">${esc(b.kegiatan)}</td><td>${[...(b.th || '')].map((v, n) => v === '1' ? 'Th' + (n + 1) : '').filter(Boolean).join(', ')}</td><td>${edits('benahi', b.id)}</td></tr>`), 'Belum ada data benahi.')}</div></div>`;
   },
 
   rkjm() {
     const groups = [...new Set(D.rkjm.map(r => Number(r.awal)))].sort();
-    return `<div class="stack"><div class="tools">${act('gen-rkjm', 'Buat dari prioritas', '', '')}${act('edit-rkjm', 'Tambah program', '')}</div>
+    return `<div class="stack"><div class="tools">${act('gen-rkjm', 'Buat dari prioritas', '', '')}${act('edit-rkjm', '+ Tambah program', '', 'alt')}</div>
       ${(groups.length ? groups : [tahunRKT()]).map(a => `<div class="card stack"><h2>RKJM ${ta(a)} – ${ta(a + 3)}</h2>${table(['Indikator', 'Program', 'Awal', ta(a), ta(a + 1), ta(a + 2), ta(a + 3), ''], D.rkjm.filter(r => Number(r.awal) === a).map(r => `<tr><td>${esc(r.indikator)}</td><td style="min-width:220px">${esc(r.program)}</td><td>${fmt(r.baseline)}</td>${[1, 2, 3, 4].map(n => `<td>${fmt(r['target' + n])}</td>`).join('')}<td>${edits('rkjm', r.id)}</td></tr>`), 'Belum ada program RKJM.')}<small>Target otomatis (+3 poin/tahun) adalah proyeksi awal dan dapat disesuaikan.</small></div>`).join('')}</div>`;
   },
 
   rkt() {
-    const all = rkts();
-    const nBen = all.filter(r => (r.jenis || 'Benahi') === 'Benahi').length;
-    const nRut = all.filter(r => r.jenis === 'Rutin').length;
-    const nYa = all.filter(r => r.berbiaya === 'Ya').length;
-    const nOk = all.filter(r => r.berbiaya === 'Ya' && sumArkasByRkt(r.id) > 0).length;
-    const tot = totalArkas();
+    const all = rkts(), nBen = all.filter(r => (r.jenis || 'Benahi') === 'Benahi').length, nRut = all.filter(r => r.jenis === 'Rutin').length;
+    const nYa = all.filter(r => r.berbiaya === 'Ya').length, nOk = all.filter(r => r.berbiaya === 'Ya' && sumArkasByRkt(r.id) > 0).length;
     const rows = all.filter(r => {
       const hitF = !filter || (filter === 'UNBUDGETED' ? (r.berbiaya === 'Ya' && sumArkasByRkt(r.id) === 0) : (r.jenis || 'Benahi') === filter);
-      const hitS = !snpFilter || r.snp === snpFilter;
-      return hitF && hitS;
+      return hitF && (!snpFilter || r.snp === snpFilter);
     });
     return `<div class="stack">
       ${verifBannerHtml()}
       <div class="g4">
-        <div class="stat"><small>Total Kegiatan RKT</small><b>${all.length}</b><small>${nBen} Benahi · ${nRut} Rutin</small></div>
+        <div class="stat hi"><small>Total Kegiatan RKT</small><b>${all.length}</b><small>${nBen} Benahi · ${nRut} Rutin</small></div>
         <div class="stat"><small>Sinkron ke ARKAS</small><b>${nOk}/${nYa}</b><small>Kegiatan berbiaya</small></div>
-        <div class="stat"><small>Total Anggaran RKT</small><b>${rp(tot)}</b><small>Dari rincian ARKAS</small></div>
-        <div class="stat"><small>Belum Dirinci</small><b>${nYa - nOk}</b><small>Perlu diisi di menu ARKAS</small></div>
+        <div class="stat"><small>Total Anggaran</small><b>${rp(totalArkas())}</b><small>Dari rincian ARKAS</small></div>
+        <div class="stat"><small>Belum Dirinci</small><b>${nYa - nOk}</b><small>Perlu diisi di ARKAS</small></div>
       </div>
-      <div class="tools">
-        ${act('gen-rkt', 'Isi otomatis dari prioritas', '', '')}
-        ${act('add-rkt-benahi', '+ Kegiatan Benahi', '', 'alt')}
-        ${act('add-rkt-rutin', '+ Kegiatan Rutin', '', 'alt')}
-        ${D.rapor.length ? act('export-pbd', 'Export ke Rapor PBD (.xlsx)', '', 'alt') : ''}
-      </div>
+      <div class="tools">${act('gen-rkt', 'Isi otomatis dari prioritas', '', '')}${act('add-rkt-benahi', '+ Kegiatan Benahi', '', 'alt')}${act('add-rkt-rutin', '+ Kegiatan Rutin', '', 'alt')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}</div>
       <div class="card stack">
         <div class="row">
-          <div class="tabs" style="margin:0;border:0">
-            ${[['', `Semua (${all.length})`], ['Benahi', `Benahi (${nBen})`], ['Rutin', `Rutin (${nRut})`], ['UNBUDGETED', `Belum dianggarkan (${nYa - nOk})`]].map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}
-          </div>
-          <select id="fSnp" style="width:auto;min-width:190px" aria-label="Filter SNP">
-            <option value="">Semua 8 SNP</option>
-            ${SNP_LIST.map(s => `<option value="${esc(s)}" ${snpFilter === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
-          </select>
+          <div class="tabs">${[['', `Semua (${all.length})`], ['Benahi', `Benahi (${nBen})`], ['Rutin', `Rutin (${nRut})`], ['UNBUDGETED', `Belum dirinci (${nYa - nOk})`]].map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
+          <select id="fSnp" style="width:auto;min-width:190px" aria-label="Filter SNP"><option value="">Semua 8 SNP</option>${SNP_LIST.map(s => `<option value="${esc(s)}" ${snpFilter === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
         </div>
         ${table(['No', 'Jenis / SNP', 'Identifikasi & Akar', 'Kegiatan & Implementasi', 'Indikator Keberhasilan', 'Jadwal 12 Bulan', 'PIC', 'Anggaran', ''],
           rows.map((r, i) => {
-            const s = sumArkasByRkt(r.id);
-            const mask = (r.jadwal_bulan && r.jadwal_bulan.length === 12) ? r.jadwal_bulan : guessJadwalMask(r.waktu);
-            return `<tr>
-              <td>${i + 1}</td>
-              <td><span class="tag ${r.jenis === 'Rutin' ? 'info' : 'pri'}">${esc(r.jenis || 'Benahi')}</span><br><small><b>${esc(SNP_SHORT[r.snp] || r.snp || 'Belum SNP')}</b></small></td>
-              <td style="min-width:140px"><b>${esc(r.identifikasi)}</b><br><small>${esc(r.akar)}</small></td>
-              <td style="min-width:210px"><b>${esc(r.kegiatan)}</b><br><small>${esc(r.implementasi)}</small></td>
-              <td style="min-width:150px">${esc(r.indikator_hasil || '-')}</td>
-              <td>${miniCalendar(mask)}</td>
-              <td><small>${esc(r.pic || '-')}</small></td>
-              <td>${r.berbiaya !== 'Ya' ? '<span class="tag">Tanpa biaya</span>' : s ? `<span class="tag ok">${rp(s)}</span>` : '<span class="tag mid">Belum dirinci</span>'}</td>
-              <td>${edits('rkt', r.id)}</td>
-            </tr>`;
-          }), 'RKT kosong. Tekan "Isi otomatis dari prioritas" atau tambah Kegiatan Benahi / Rutin.')}
+            const s = sumArkasByRkt(r.id), mask = (r.jadwal_bulan && r.jadwal_bulan.length === 12) ? r.jadwal_bulan : guessJadwalMask(r.waktu);
+            return `<tr><td>${i + 1}</td><td><span class="tag ${r.jenis === 'Rutin' ? 'info' : 'pri'}">${esc(r.jenis || 'Benahi')}</span><br><small><b>${esc(SNP_SHORT[r.snp] || '-')}</b></small></td><td style="min-width:140px"><b>${esc(r.identifikasi)}</b><br><small>${esc(r.akar)}</small></td><td style="min-width:200px"><b>${esc(r.kegiatan)}</b><br><small>${esc(r.implementasi)}</small></td><td style="min-width:150px">${esc(r.indikator_hasil || '-')}</td><td>${miniCalendar(mask)}</td><td><small>${esc(r.pic || '-')}</small></td><td>${r.berbiaya !== 'Ya' ? '<span class="tag">Tanpa biaya</span>' : s ? `<span class="tag ok">${rp(s)}</span>` : '<span class="tag mid">Belum dirinci</span>'}</td><td>${edits('rkt', r.id)}</td></tr>`;
+          }), 'RKT kosong.')}
       </div>
     </div>`;
   },
@@ -594,38 +671,37 @@ const PAGES = {
   arkas() {
     const pagu = Number(sekolah().pagu_bos || 0), tot = totalArkas();
     return `<div class="stack">
-      <div class="g3"><div class="stat"><small>Pagu BOS</small><b>${rp(pagu)}</b></div><div class="stat"><small>Direncanakan</small><b>${rp(tot)}</b></div><div class="stat"><small>Sisa</small><b>${pagu ? rp(pagu - tot) : '-'}</b></div></div>
+      <div class="g3"><div class="stat hi"><small>Pagu BOS</small><b>${rp(pagu)}</b></div><div class="stat"><small>Direncanakan</small><b>${rp(tot)}</b></div><div class="stat"><small>Sisa</small><b>${pagu ? rp(pagu - tot) : '-'}</b></div></div>
       ${pagu && tot > pagu ? '<div class="warn">Total anggaran melebihi pagu BOS.</div>' : ''}
-      <div class="tools">${act('gen-arkas', 'Buat dari RKT', '', '')}${act('edit-arkas', 'Tambah belanja', '')}${D.rapor.length ? act('export-pbd', 'Export ke Rapor PBD (.xlsx)', '', 'alt') : ''}</div>
-      <div class="card stack"><h2>Rancangan ARKAS ${tahunRKT()}</h2>${table(['No', 'Kegiatan benahi', 'Kegiatan ARKAS', 'Uraian', 'Bulan', 'Sumber', 'Jumlah', 'Harga', 'Total', ''], arkasRows().map((a, n) => {
+      <div class="tools">${act('gen-arkas', 'Buat dari RKT', '', '')}${act('edit-arkas', '+ Tambah belanja', '', 'alt')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}</div>
+      <div class="card stack"><h2>Rancangan ARKAS ${tahunRKT()}</h2>${table(['No', 'Kegiatan RKT', 'Kegiatan ARKAS', 'Uraian', 'Bulan', 'Sumber', 'Jumlah', 'Harga', 'Total', ''], arkasRows().map((a, n) => {
         const r = rkts().find(x => x.id === a.rkt_id) || {};
         return `<tr><td>${n + 1}</td><td style="min-width:170px">${esc(r.kegiatan)}</td><td style="min-width:170px">${esc(a.kegiatan_arkas)}</td><td>${esc(a.uraian)}</td><td>${esc(a.bulan)}</td><td><small>${esc(a.sumber_dana || 'BOS Reguler')}</small></td><td class="num">${fmt(a.jumlah)} ${esc(a.satuan)}</td><td class="num">${Number(a.harga) ? rp(a.harga) : '<span class="tag mid">Isi</span>'}</td><td class="num">${rp(a.total)}</td><td>${edits('arkas', a.id)}</td></tr>`;
-      }), 'Belum ada belanja. Isi RKT dulu lalu tekan "Buat dari RKT".')}</div></div>`;
+      }), 'Belum ada belanja.')}</div></div>`;
   },
 
   laporan() {
     const s = sekolah(), tabs = [['analisis', 'Analisis'], ['rkjm', 'RKJM'], ['rkt', 'RKT'], ['arkas', 'ARKAS'], ['rekap', 'Rekap bulanan']];
     const data = reportData()[tabLap] || [];
-    return `<div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${tabLap === k ? 'on' : ''}" data-act="lap" data-id="${k}">${l}</button>`).join('')}</div>
-      <div class="card stack"><div style="text-align:center"><h2>LAPORAN ${tabs.find(t => t[0] === tabLap)[1].toUpperCase()}</h2><p><b>${esc(s.nama)}</b> · NPSN ${esc(s.npsn)}</p><small>Rapor ${rapor()?.tahun || '-'} · Tahun ajaran ${ta(tahunRKT())} · Status ${esc(verifLatest()?.status || 'Draft')}</small></div>
+    return `<div class="card stack"><div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${tabLap === k ? 'on' : ''}" data-act="lap" data-id="${k}">${l}</button>`).join('')}</div>
+      <div style="text-align:center"><h2>LAPORAN ${tabs.find(t => t[0] === tabLap)[1].toUpperCase()}</h2><p><b>${esc(s.nama)}</b> ${s.npsn ? '· NPSN ' + esc(s.npsn) : ''}</p><small>Rapor ${rapor()?.tahun || '-'} · Tahun ajaran ${ta(tahunRKT())} · Status ${esc(verifLatest()?.status || 'Draft')}</small></div>
       ${data.length ? table(Object.keys(data[0]), data.map(r => `<tr>${Object.values(r).map(v => `<td>${esc(typeof v === 'number' ? fmt(v) : v)}</td>`).join('')}</tr>`)) : '<p class="mut">Belum ada data.</p>'}
       ${['arkas', 'rekap'].includes(tabLap) ? `<p style="text-align:right"><b>Total: ${rp(totalArkas())}</b></p>` : ''}</div>`;
   },
 
   dokumen() {
-    const kurang = belumDiisi();
-    const cek = [['Benahi', benahis().length], ['RKJM', D.rkjm.length], ['RKT', rkts().length], ['ARKAS', arkasRows().length]].filter(x => !x[1]).map(x => x[0]);
+    const kurang = belumDiisi(), cek = [['Benahi', benahis().length], ['RKJM', D.rkjm.length], ['RKT', rkts().length], ['ARKAS', arkasRows().length]].filter(x => !x[1]).map(x => x[0]);
     return `<div class="stack">${verifBannerHtml()}${kurang.length || cek.length ? `<div class="warn">${kurang.length ? `Profil belum lengkap (${kurang.length} isian). ${act('go', 'Lengkapi profil', 'sekolah')}` : ''}${cek.length ? `<p>Belum ada data: ${cek.join(', ')}.</p>` : ''}</div>` : ''}
-      <div class="tools">${act('print', 'Cetak / Simpan PDF', '', '')}${D.rapor.length ? act('export-pbd', 'Export ke Rapor PBD (.xlsx)', '', 'alt') : ''}<small id="info">Menyusun halaman...</small></div>
+      <div class="tools">${act('print', 'Cetak / Simpan PDF', '', '')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}<small id="info">Menyusun halaman...</small></div>
       <div class="pbdwrap"><div id="pbd" class="pbd"></div></div></div>`;
   },
 
   cadangan() {
     return `<div class="stack">
-      <div class="info-box"><b>Tersimpan Online di Google Sheets & Google Drive.</b> Anda tetap dapat mengunduh cadangan lokal atau mengimpor data lama dari <b>SIPBD Offline</b> (.json).</div>
+      <div class="info-box"><b>Tersimpan aman di Google Sheets & Google Drive privat Anda.</b> Tidak ada data lembaga atau file Rapor yang disimpan di GitHub.</div>
       <div class="card stack"><h2>Unduh Cadangan Data Lembaga (.json)</h2><div>${act('backup', 'Unduh Cadangan', '', '')}</div></div>
-      <div class="card stack"><h2>Import Data dari SIPBD Offline (.json)</h2><p class="mut">Unggah file <code>cadangan-sipbd-*.json</code> dari versi offline. Seluruh data lembaga ini akan diisi ulang dari file tersebut.</p><input type="file" id="fImportOffline" accept=".json"></div>
-      <div class="card stack"><h2>Reset Data Perencanaan Lembaga</h2><p class="mut">Menghapus rapor, analisis, benahi, RKJM, RKT, dan ARKAS lembaga ini (profil tetap tersimpan).</p><div>${act('reset-lembaga', 'Reset Data Lembaga', '', 'del')}</div></div>
+      <div class="card stack"><h2>Import Data dari SIPBD Offline (.json)</h2><p class="mut">Unggah file <code>cadangan-sipbd-*.json</code> dari versi offline untuk memindahkan seluruh data ke online.</p><input type="file" id="fImportOffline" accept=".json"></div>
+      <div class="card stack"><h2>Reset Data Perencanaan Lembaga</h2><div>${act('reset-lembaga', 'Reset Data Lembaga', '', 'del')}</div></div>
     </div>`;
   }
 };
@@ -640,7 +716,7 @@ function reportData() {
   };
 }
 
-/* ===== FORMS / MODALS ===== */
+/* ===== MODALS & FORMS ===== */
 const num0 = v => v === '' ? null : Number(v);
 const FORMS = {
   benahi(x = {}) {
@@ -665,12 +741,11 @@ const FORMS = {
     ], v => save('rkjm', [{ id: x.id || uid(), awal: Number(v.awal) || tahunRKT(), indikator: v.indikator, program: v.program, baseline: num0(v.baseline), target1: num0(v.target1), target2: num0(v.target2), target3: num0(v.target3), target4: num0(v.target4) }]));
   },
   rkt(x = {}) {
-    const jenisDefault = x.jenis || 'Benahi';
-    const mask = (x.jadwal_bulan && x.jadwal_bulan.length === 12) ? x.jadwal_bulan : guessJadwalMask(x.waktu);
-    modal(x.id ? 'Ubah Kegiatan RKT' : `Tambah Kegiatan RKT (${jenisDefault})`, [
-      ['jenis', 'Jenis Kegiatan', 'select', jenisDefault, ['Benahi', 'Rutin']],
+    const jd = x.jenis || 'Benahi', mask = (x.jadwal_bulan && x.jadwal_bulan.length === 12) ? x.jadwal_bulan : guessJadwalMask(x.waktu);
+    modal(x.id ? 'Ubah Kegiatan RKT' : `Tambah Kegiatan RKT (${jd})`, [
+      ['jenis', 'Jenis Kegiatan', 'select', jd, ['Benahi', 'Rutin']],
       ['snp', 'Standar Nasional Pendidikan (8 SNP)', 'select', x.snp || SNP_LIST[2], SNP_LIST],
-      ['identifikasi', 'Identifikasi / Kategori', 'select', x.identifikasi || (jenisDefault === 'Rutin' ? 'Kegiatan Rutin / Operasional' : ''), [...level1().map(i => i.kode + ' ' + i.nama), 'Kegiatan Rutin / Operasional']],
+      ['identifikasi', 'Identifikasi / Kategori', 'select', x.identifikasi || (jd === 'Rutin' ? 'Kegiatan Rutin / Operasional' : ''), [...level1().map(i => i.kode + ' ' + i.nama), 'Kegiatan Rutin / Operasional']],
       ['akar', 'Akar Masalah / Kebutuhan', 'text', x.akar],
       ['kegiatan', 'Nama Kegiatan', 'area', x.kegiatan],
       ['implementasi', 'Penjelasan Implementasi Kegiatan', 'area', x.implementasi],
@@ -680,20 +755,12 @@ const FORMS = {
       ['pic', 'Penanggung Jawab (PIC)', 'text', x.pic],
       ['sumber_daya', 'Sumber Daya', 'text', x.sumber_daya],
       ['berbiaya', 'Membutuhkan Biaya?', 'select', x.berbiaya || 'Ya', ['Ya', 'Tidak']]
-    ], v => save('rkt', [{
-      ...x, id: x.id || uid(), tahun: x.tahun || tahunRKT(), urut: x.urut ?? rkts().length,
-      rekomendasi_id: x.rekomendasi_id || null, jenis: v.jenis, snp: v.snp,
-      identifikasi: v.identifikasi, akar: v.akar, kegiatan: v.kegiatan,
-      inspirasi: x.inspirasi || v.kegiatan, implementasi: v.implementasi,
-      indikator_hasil: v.indikator_hasil, jadwal_bulan: v.jadwal_bulan, waktu: jadwalText(v.jadwal_bulan),
-      sasaran: v.sasaran, pic: v.pic, sumber_daya: v.sumber_daya, berbiaya: v.berbiaya, kegiatan_arkas: x.kegiatan_arkas || ''
-    }]));
+    ], v => save('rkt', [{ ...x, id: x.id || uid(), tahun: x.tahun || tahunRKT(), urut: x.urut ?? rkts().length, rekomendasi_id: x.rekomendasi_id || null, jenis: v.jenis, snp: v.snp, identifikasi: v.identifikasi, akar: v.akar, kegiatan: v.kegiatan, inspirasi: x.inspirasi || v.kegiatan, implementasi: v.implementasi, indikator_hasil: v.indikator_hasil, jadwal_bulan: v.jadwal_bulan, waktu: jadwalText(v.jadwal_bulan), sasaran: v.sasaran, pic: v.pic, sumber_daya: v.sumber_daya, berbiaya: v.berbiaya, kegiatan_arkas: x.kegiatan_arkas || '' }]));
   },
   arkas(x = {}) {
     const list = rkts().filter(r => r.berbiaya === 'Ya');
     if (!list.length) return toast('Belum ada kegiatan RKT yang berbiaya');
-    const label = r => `${rkts().indexOf(r) + 1}. ${r.kegiatan}`;
-    const cur = list.find(r => r.id === x.rkt_id) || list[0];
+    const label = r => `${rkts().indexOf(r) + 1}. ${r.kegiatan}`, cur = list.find(r => r.id === x.rkt_id) || list[0];
     const opsi = r => arkasList(r.kegiatan_arkas).length ? arkasList(r.kegiatan_arkas) : [r.kegiatan];
     modal(x.id ? 'Ubah Belanja ARKAS' : 'Tambah Belanja ARKAS', [
       ['rkt', 'Kegiatan RKT', 'select', label(cur), list.map(label)],
@@ -713,8 +780,7 @@ const FORMS = {
       const r = list.find(z => label(z) === v.rkt) || cur, j = Number(v.jumlah) || 0, h = Number(v.harga) || 0;
       return save('arkas', [{ id: x.id || uid(), rkt_id: r.id, kegiatan_arkas: v.kegiatan_arkas, uraian: v.uraian, bulan: v.bulan, jumlah: j, satuan: v.satuan, harga: h, total: Math.round(j * h * 100) / 100, sumber_dana: v.sumber_dana, kode_program: v.kode_program, program: v.program, kode_sub: v.kode_sub, sub_program: v.sub_program, kode_kegiatan: v.kode_kegiatan }]);
     });
-    const sel = $('#f_rkt');
-    if (sel) sel.onchange = () => { const r = list.find(z => label(z) === sel.value) || cur; $('#f_kegiatan_arkas').innerHTML = opsi(r).map(o => `<option>${esc(o)}</option>`).join(''); };
+    const sel = $('#f_rkt'); if (sel) sel.onchange = () => { const r = list.find(z => label(z) === sel.value) || cur; $('#f_kegiatan_arkas').innerHTML = opsi(r).map(o => `<option>${esc(o)}</option>`).join(''); };
   }
 };
 
@@ -724,38 +790,50 @@ function openVerifModal(lid, tahun, curStatus = 'Disetujui') {
     ['catatan', 'Catatan / Arahan Admin Kecamatan', 'area', '']
   ], async v => {
     const res = await api('submit_verifikasi', { lembaga_id: lid, tahun, status: v.status, catatan: v.catatan });
-    if (lid === activeLembagaId && res.item) D.verifikasi_log.push(res.item);
-    if (page === 'monitoring') await loadMonitoring();
-    toast('Status verifikasi diperbarui menjadi: ' + v.status);
+    if (lid === activeLembagaId && res.item) { D.verifikasi_log.push(res.item); cacheSet('lem:' + lid, D); }
+    if (page === 'monitoring') await loadMonitoring(true);
+    toast('Status verifikasi: ' + v.status);
   });
 }
 function openGantiPwModal(forced = false) {
-  modal('Ganti Password Akun', [
+  modal('Ganti Kode Akses / Password', [
     ['old_password', 'Password Lama', 'password', ''],
     ['new_password', 'Password Baru (min. 4 karakter)', 'password', '']
-  ], async v => {
-    await api('change_password', v);
-    me.wajib_ganti_pw = false;
-    toast('Password berhasil diperbarui');
-  }, forced ? '<div class="warn" style="font-size:12px">Demi keamanan, mohon segera ganti password bawaan Anda.</div>' : '');
+  ], async v => { await api('change_password', v); me.wajib_ganti_pw = false; toast('Password berhasil diperbarui'); },
+  forced ? '<div class="warn" style="font-size:12px">Demi keamanan, mohon segera ganti kode akses awal Anda dengan password pribadi.</div>' : '');
 }
 function openUserModal(u = {}) {
   modal(u.id ? 'Ubah Akun / Reset Password' : 'Tambah Akun Baru', [
-    ['username', 'NPSN / Username', 'text', u.username || ''],
+    ['username', 'Username / Kode Lokasi / NPSN', 'text', u.username || ''],
     ['role', 'Role', 'select', u.role || 'lembaga', ['lembaga', 'admin']],
     ['nama_lembaga', 'Nama Lembaga', 'text', u.nama_lembaga || u.nama || ''],
-    ['nama', 'Nama Operator', 'text', u.nama || ''],
-    ['password', u.id ? 'Password Baru (kosongkan jika tetap)' : 'Password Awal', 'text', u.id ? '' : ''],
+    ['npsn', 'NPSN', 'text', u.npsn || ''],
+    ['password', u.id ? 'Password Baru (kosongkan jika tetap)' : 'Password Awal', 'text', ''],
     ['aktif', 'Status Akun', 'select', u.aktif === false ? 'Nonaktif' : 'Aktif', ['Aktif', 'Nonaktif']]
   ], async v => {
-    await api('admin_save_user', { user: { id: u.id || '', username: v.username, role: v.role, nama_lembaga: v.nama_lembaga, nama: v.nama, password: v.password, aktif: v.aktif === 'Aktif' } });
+    await api('admin_save_user', { user: { id: u.id || '', username: v.username, role: v.role, nama_lembaga: v.nama_lembaga, nama: v.nama_lembaga, npsn: v.npsn, password: v.password, aktif: v.aktif === 'Aktif', force_change: !!v.password } });
     await loadAdminUsers();
-    toast(u.id ? 'Akun diperbarui' : 'Akun berhasil dibuat');
+    toast(u.id ? 'Akun diperbarui' : 'Akun dibuat');
+  });
+}
+function openBulkNpsnModal() {
+  modal('Isi NPSN Massal & Reset PW ke NPSN', [
+    ['raw', 'Paste per baris: Nama Lembaga;NPSN (atau Kode Lokasi;NPSN — bisa copy dari Excel)', 'area', 'SDN CONTOH 01;20500001\nSDN CONTOH 02;20500002'],
+    ['reset_password', 'Jadikan NPSN sebagai password awal (wajib ganti saat login)?', 'select', 'Ya', ['Ya', 'Tidak']]
+  ], async v => {
+    const items = String(v.raw || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const p = l.split(/[;\t,]/).map(x => x.trim());
+      return { match: p[0], npsn: p[1] || '' };
+    }).filter(x => x.match && x.npsn);
+    if (!items.length) throw new Error('Daftar kosong atau format salah');
+    const res = await api('admin_bulk_npsn', { items, reset_password: v.reset_password === 'Ya' });
+    await loadAdminUsers();
+    toast(`${res.updated} lembaga diperbarui${res.not_found ? ` (${res.not_found} tidak ditemukan)` : ''}.`);
   });
 }
 function openBulkUsersModal() {
-  modal('Import Massal Akun Lembaga (48 Sekolah)', [
-    ['raw', 'Paste daftar (format per baris: NPSN;Nama Sekolah;PasswordAwal — pisah titik koma, koma, atau TAB dari Excel)', 'area', '20500010;SDN Ambulu 03;ambulu2027\n20500011;SDN Sabrang 01;ambulu2027']
+  modal('Import Massal Akun Lembaga Tambahan', [
+    ['raw', 'Format per baris: NPSN;Nama Sekolah;PasswordAwal', 'area', '20500099;SDN Tambahan 01;20500099']
   ], async v => {
     const items = String(v.raw || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
       const p = l.split(/[;\t,]/).map(x => x.trim());
@@ -764,172 +842,205 @@ function openBulkUsersModal() {
     if (!items.length) throw new Error('Daftar kosong');
     const res = await api('admin_bulk_users', { items });
     await loadAdminUsers();
-    toast(`Berhasil tambah ${res.added} akun (${res.skipped} dilewati/sudah ada).`);
+    toast(`Ditambahkan ${res.added} akun (${res.skipped} dilewati).`);
   });
 }
 
 /* ===== PRINT & EXCEL RINGKASAN ===== */
 async function printPage() {
-  const s = sekolah(), d = reportData();
-  const rows = d[tabLap] || d.rkt;
+  const s = sekolah(), d = reportData(), rows = d[tabLap] || d.rkt;
   const tabel = list => list.length ? table(Object.keys(list[0]).map(esc), list.map(r => `<tr>${Object.values(r).map(v => `<td>${esc(typeof v === 'number' ? fmt(v) : v)}</td>`).join('')}</tr>`)) : '<p>Belum ada data.</p>';
   $('.pd')?.remove();
-  root.insertAdjacentHTML('beforeend', `<div class="pd"><div class="kop"><div class="side-logo">${logoImg()}</div><div><h2>${esc(s.nama)}</h2><p>NPSN ${esc(s.npsn)} · ${esc(s.alamat)}</p></div><div class="side-logo"></div></div><div style="text-align:center"><h2>LAPORAN ${esc(page.toUpperCase())} ${ta(tahunRKT())}</h2></div>${tabel(rows)}</div>`);
+  root.insertAdjacentHTML('beforeend', `<div class="pd"><div class="kop"><div class="side-logo">${logoImg()}</div><div><h2>${esc(s.nama)}</h2><p>${s.npsn ? 'NPSN ' + esc(s.npsn) + ' · ' : ''}${esc(s.alamat)}</p></div><div class="side-logo"></div></div><div style="text-align:center"><h2>LAPORAN ${esc(page.toUpperCase())} ${ta(tahunRKT())}</h2></div>${tabel(rows)}</div>`);
   window.print();
 }
 function exportRingkasExcel() {
   const X = window.XLSX, wb = X.utils.book_new(), d = reportData(), s = sekolah();
   Object.entries(d).forEach(([k, rows]) => {
     const head = Object.keys(rows[0] || {});
-    const ws = X.utils.aoa_to_sheet([[s.nama], ['NPSN ' + (s.npsn || '')], [], ...(head.length ? [head, ...rows.map(r => head.map(h => r[h] ?? ''))] : [['Belum ada data']])]);
+    const ws = X.utils.aoa_to_sheet([[s.nama], [s.npsn ? 'NPSN ' + s.npsn : ''], [], ...(head.length ? [head, ...rows.map(r => head.map(h => r[h] ?? ''))] : [['Belum ada data']])]);
     X.utils.book_append_sheet(wb, ws, k.toUpperCase());
   });
-  X.writeFile(wb, `SIPBD_${(s.npsn || 'sekolah')}_${tahunRKT()}.xlsx`);
+  X.writeFile(wb, `SIPBD_${(s.npsn || s.nama || 'sekolah').replace(/\W+/g, '_')}_${tahunRKT()}.xlsx`);
 }
 function exportMonitoringExcel() {
   const X = window.XLSX, wb = X.utils.book_new();
-  const head = ['NPSN', 'Nama Lembaga', 'Kepala Sekolah', 'Tahun Rapor', 'Literasi', 'Numerasi', 'Karakter', 'Total RKT', 'Benahi', 'Rutin', 'Anggaran ARKAS', 'Pagu BOS', 'Status', 'Catatan'];
+  const head = ['NPSN', 'Kode Lokasi', 'Nama Lembaga', 'Kepala Sekolah', 'Tahun Rapor', 'Literasi', 'Numerasi', 'Karakter', 'Total RKT', 'Benahi', 'Rutin', 'Anggaran ARKAS', 'Pagu BOS', 'Status', 'Catatan'];
   const ws = X.utils.aoa_to_sheet([
-    [`REKAP MONITORING PBD KECAMATAN AMBULU — TAHUN AJARAN ${ta(monYear)}`], [],
-    head,
-    ...monitoringRows.map(r => [r.npsn, r.nama, r.kepala, r.rapor_tahun, r.literasi, r.numerasi, r.karakter, r.jml_rkt, r.jml_benahi, r.jml_rutin, r.total_arkas, r.pagu_bos, r.status, r.catatan])
+    [`REKAP MONITORING PBD KECAMATAN AMBULU — ${ta(monYear)}`], [], head,
+    ...monitoringRows.map(r => [r.npsn, r.kode_lokasi, r.nama, r.kepala, r.rapor_tahun, r.literasi, r.numerasi, r.karakter, r.jml_rkt, r.jml_benahi, r.jml_rutin, r.total_arkas, r.pagu_bos, r.status, r.catatan])
   ]);
-  ws['!cols'] = head.map(h => ({ wch: /Nama|Kepala|Catatan/.test(h) ? 28 : 14 }));
+  ws['!cols'] = head.map(h => ({ wch: /Nama|Kepala|Catatan/.test(h) ? 28 : 15 }));
   X.utils.book_append_sheet(wb, ws, 'Monitoring Ambulu');
   X.writeFile(wb, `Monitoring_SIPBD_Ambulu_${monYear}.xlsx`);
 }
 
-/* ===== RENDER DOKUMEN PBD ===== */
-let jumlahHalaman = 0;
+/* ===== DOKUMEN PBD ===== */
 async function renderDokumen() {
   const el = $('#pbd'); if (!el) return;
   try { await document.fonts.ready; } catch {}
   el.style.zoom = 1;
-  jumlahHalaman = paginate(el, susunDokumen({
+  const n = paginate(el, susunDokumen({
     sekolah: sekolah(), dok: dok(), rapor: rapor(), tahunRKT: tahunRKT(),
     inds: inds(), level1: level1(), benahis: benahis(),
     rkjmRows: D.rkjm.filter(r => Number(r.awal) === tahunRKT()),
     rkts: rkts(), arkasRows: arkasRows(), verifLatest: verifLatest(), verifLogs: verifLogs()
   }));
-  const lebar = el.parentElement.clientWidth - 24;
+  const lebar = el.parentElement.clientWidth - 28;
   el.style.zoom = Math.min(1, lebar / Math.max(...[...el.children].map(p => p.offsetWidth)));
-  const info = $('#info'); if (info) info.textContent = `${jumlahHalaman} halaman siap cetak`;
+  const info = $('#info'); if (info) info.textContent = `${n} halaman siap cetak`;
 }
 function cetakDokumen() {
   const el = $('#pbd'); if (!el?.children.length) return toast('Dokumen belum selesai disusun');
   document.getElementById('pdoc')?.remove();
   const box = document.createElement('div'); box.id = 'pdoc'; box.className = 'pbd'; box.innerHTML = el.innerHTML;
   document.body.appendChild(box); document.body.classList.add('printdoc');
-  const judulLama = document.title; document.title = `PBD_${sekolah().nama}_${ta(tahunRKT()).replace('/', '-')}`;
-  window.addEventListener('afterprint', () => { box.remove(); document.body.classList.remove('printdoc'); document.title = judulLama; }, { once: true });
+  const oldTitle = document.title; document.title = `PBD_${sekolah().nama}_${ta(tahunRKT()).replace('/', '-')}`;
+  window.addEventListener('afterprint', () => { box.remove(); document.body.classList.remove('printdoc'); document.title = oldTitle; }, { once: true });
   window.print();
 }
 
-/* ===== RENDER UTAMA ===== */
+/* ===== LOGIN SCREEN (SESUAI REFERENSI GAMBAR 2) ===== */
 function renderLogin() {
-  root.innerHTML = `<div class="login"><form class="glass stack" id="fLogin">
-    <div class="login-logo">${icon('chart')}</div>
-    <div style="text-align:center"><h1>${esc(APP_NAME)}</h1><small>${esc(APP_SUB)}</small></div>
-    ${IS_PREVIEW ? `<div class="warn" style="font-size:11px"><b>Mode Preview (Data Dummy):</b><br>Admin Kec.: <code>admin</code> / <code>admin</code><br>Lembaga: <code>20500001</code> / <code>demo</code></div>` : ''}
-    <div><label for="lUser">NPSN / Username</label><input id="lUser" name="username" placeholder="Contoh: 20500001 atau admin" required autocomplete="username"></div>
-    <div><label for="lPass">Password</label><input id="lPass" name="password" type="password" placeholder="Masukkan password" required autocomplete="current-password"></div>
-    <button class="btn" style="padding:11px">Masuk ke Aplikasi</button>
-    <small style="text-align:center">Backend: ${IS_PREVIEW ? 'Preview Lokal' : 'Google Apps Script + Sheets'}</small>
-  </form></div>`;
+  root.innerHTML = `<div class="login"><div class="login-card">
+    <div class="login-hero">
+      <div>
+        <h1>Kelola PBD & RKT Lebih Mudah</h1>
+        <p>Perencanaan Berbasis Data terintegrasi untuk seluruh satuan pendidikan Kecamatan Ambulu — dari Rapor Pendidikan hingga export RKJP & ARKAS otomatis.</p>
+      </div>
+      ${heroDeskSvg('blue')}
+    </div>
+    <form class="login-form-wrap" id="fLogin">
+      <div class="login-brand"><i>${icon('chart', 19)}</i><span>${esc(APP_NAME)}</span></div>
+      <h2>Selamat Datang</h2>
+      <p class="sub">Silakan masuk menggunakan akun lembaga atau admin</p>
+      ${IS_PREVIEW ? `<div class="warn" style="margin-bottom:14px;font-size:11px"><b>Mode Preview (Data Fiktif):</b><br>Admin Kec.: <code>admin</code> / <code>admin</code> • Lembaga: <code>SDN Contoh 01</code> / <code>demo</code></div>` : ''}
+      <div style="margin-bottom:12px">
+        <label for="lUser">Nama Lembaga / Kode Lokasi / NPSN</label>
+        <input id="lUser" name="username" placeholder="Masukkan Nama Lembaga / Kode Lokasi / NPSN" required autocomplete="username">
+      </div>
+      <div style="margin-bottom:8px">
+        <label for="lPass">Kode Akses / Password</label>
+        <div class="pw-wrap">
+          <input id="lPass" name="password" type="password" placeholder="Masukkan kode akses" required autocomplete="current-password">
+          <button type="button" class="pw-eye" id="togglePw" aria-label="Tampilkan password">${icon('eye', 17)}</button>
+        </div>
+      </div>
+      <div style="text-align:right;margin-bottom:14px"><button type="button" class="mut" id="forgotBtn" style="font-size:11.5px;font-weight:600">Lupa kode akses?</button></div>
+      <button class="login-btn">Masuk</button>
+      <div class="login-div">Akses Resmi</div>
+      <div class="login-pill">40 SDN Kec. Ambulu • Google Drive & Sheets</div>
+    </form>
+  </div></div>`;
+  $('#togglePw').onclick = () => {
+    const inp = $('#lPass'); const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    $('#togglePw').innerHTML = icon(show ? 'eyeoff' : 'eye', 17);
+  };
+  $('#forgotBtn').onclick = () => toast('Hubungi Admin Kecamatan Ambulu untuk mereset kode akses lembaga Anda.');
   $('#fLogin').onsubmit = e => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.target));
     run(async () => {
       const res = await api('login', v);
       me = res.user;
-      if (isAdmin()) {
-        page = 'monitoring'; activeLembagaId = '';
-        await loadMonitoring();
-      } else {
-        page = 'dashboard';
-        await loadLembagaData(me.lembaga_id);
-      }
-      if (me.wajib_ganti_pw) setTimeout(() => openGantiPwModal(true), 120);
+      if (isAdmin()) { page = 'monitoring'; activeLembagaId = ''; await loadMonitoring(true); }
+      else { page = 'dashboard'; await loadLembagaData(me.lembaga_id, true); }
+      if (me.wajib_ganti_pw) setTimeout(() => openGantiPwModal(true), 140);
     }, true, 'Memverifikasi akun...');
   };
 }
 
+/* ===== SHELL UTAMA (DOUBLE-RAIL SIDEBAR + TOPBAR SESUAI REFERENSI GAMBAR 1) ===== */
 function render() {
   if (!me) return renderLogin();
-  const navBtn = ([k, l, i]) => `<button class="nav ${page === k ? 'on' : ''}" data-act="go" data-id="${k}">${icon(i)}<span>${l}</span></button>`;
   const showLembagaMenu = !isAdmin() || !!activeLembagaId;
   const allMenu = [...(isAdmin() ? MENU_ADMIN : []), ...(showLembagaMenu ? MENU_LEMBAGA : [])];
-  const curMenu = allMenu.find(m => m[0] === page) || allMenu[0];
   if (!PAGES[page]) page = isAdmin() ? 'monitoring' : 'dashboard';
+  const curMenu = allMenu.find(m => m[0] === page) || allMenu[0];
+  const railMenu = isAdmin() && !activeLembagaId ? MENU_ADMIN : [MENU_LEMBAGA[0], MENU_LEMBAGA[2], MENU_LEMBAGA[3], MENU_LEMBAGA[6], MENU_LEMBAGA[7], MENU_LEMBAGA[9]];
+  const navBtn = ([k, l, i]) => `<button class="nav ${page === k ? 'on' : ''}" data-act="go" data-id="${k}">${icon(i, 16)}<span>${l}</span></button>`;
   const bottom = isAdmin() && !activeLembagaId ? ['monitoring', 'akun'] : ['dashboard', 'analisis', 'rkt', 'arkas'];
-  const searchable = ['analisis', 'monitoring', 'akun'].includes(page);
   const y = root.scrollTop, same = render.last === page; render.last = page;
 
   root.innerHTML = `
+    <div class="rail" aria-hidden="true">
+      <div class="rail-logo">${logoImg() || icon('chart', 19)}</div>
+      ${railMenu.map(([k, l, i]) => `<button type="button" class="rail-btn ${page === k ? 'on' : ''}" title="${esc(l)}" data-act="go" data-id="${k}">${icon(i, 18)}</button>`).join('')}
+      <button type="button" class="rail-btn" style="margin-top:auto" title="Ganti Password" data-act="ganti-pw">${icon('key', 17)}</button>
+    </div>
     <aside class="side">
-      <div class="brand"><i>${logoImg() || icon('chart')}</i><div>${esc(APP_NAME)}<small>${esc(APP_SUB)}</small></div></div>
-      ${isAdmin() ? `<div class="nav-sep">Admin Kecamatan</div>${MENU_ADMIN.map(navBtn).join('')}` : ''}
-      ${showLembagaMenu ? `${isAdmin() ? '<div class="nav-sep">Data Lembaga</div>' : ''}${MENU_LEMBAGA.map(navBtn).join('')}` : ''}
-      <div class="me">
-        <b>${esc(me.nama)}</b>
-        <small>${isAdmin() ? 'Admin Kecamatan Ambulu' : 'NPSN ' + esc(me.username)}</small>
-        <div class="me-act">
-          <button type="button" data-act="ganti-pw">Password</button>
-          <button type="button" data-act="logout">Keluar</button>
-        </div>
+      <div class="brand"><b>${esc(APP_NAME)}</b><small>${esc(APP_SUB)}</small></div>
+      ${isAdmin() ? `<div class="nav-sep">Admin Kec.</div>${MENU_ADMIN.map(navBtn).join('')}` : ''}
+      ${showLembagaMenu ? `${isAdmin() ? '<div class="nav-sep">Lembaga</div>' : ''}${MENU_LEMBAGA.map(navBtn).join('')}` : ''}
+      <div class="side-foot">
+        <button type="button" class="logout-btn" data-act="logout">${icon('logout', 16)}<span>Keluar</span></button>
       </div>
     </aside>
     <main class="main">
-      ${isAdmin() && activeLembagaId && !['monitoring', 'akun'].includes(page) ? `<div class="review-bar"><div><b>Meninjau Lembaga: ${esc(sekolah().nama || sekolah().npsn)}</b><small> • NPSN ${esc(sekolah().npsn)} • Status ${esc(verifLatest()?.status || 'Draft')}</small></div><div class="tools">${act('modal-verif', 'Verifikasi / Catatan', '', 'sm ok')}${act('exit-review', 'Kembali ke Monitoring', '', 'sm alt')}</div></div>` : ''}
-      <div class="top">
-        <div><h1>${esc(curMenu[1])}</h1><small>${['monitoring', 'akun'].includes(page) ? 'Dashboard Pengelolaan 48 Lembaga Kecamatan Ambulu' : esc(sekolah().nama || 'Lengkapi profil di menu Sekolah')}</small></div>
-        <div class="tools">
-          ${showLembagaMenu && !['monitoring', 'akun', 'cadangan'].includes(page) ? act('print', 'Cetak PDF', '', 'alt') + act('excel', 'Excel', '', 'alt') : ''}
-          ${showLembagaMenu && !['monitoring', 'akun', 'cadangan'].includes(page) && D.rapor.length ? act('export-pbd', 'Export Rapor PBD', '', '') : ''}
-          ${searchable ? `<input id="cari" type="search" placeholder="Cari data..." aria-label="Cari" value="${esc(q)}">` : ''}
-          ${showLembagaMenu && !['monitoring', 'akun'].includes(page) && D.rapor.length ? `<select id="pilihRapor" aria-label="Tahun rapor">${D.rapor.map(r => `<option value="${esc(r.id)}" ${r.id === rapor().id ? 'selected' : ''}>Rapor ${r.tahun}</option>`).join('')}</select>` : ''}
+      <div class="topbar">
+        <div class="search-pill">
+          <input id="cari" type="search" placeholder="${page === 'monitoring' || page === 'akun' ? 'Cari lembaga, NPSN, atau kode lokasi...' : 'Cari indikator atau kegiatan...'}" aria-label="Cari" value="${esc(q)}">
+          <span class="s-ico">${icon('search', 16)}</span>
+        </div>
+        <div class="top-right">
+          ${showLembagaMenu && D.rapor.length && !['monitoring', 'akun'].includes(page) ? `<select id="pilihRapor" aria-label="Tahun rapor">${D.rapor.map(r => `<option value="${esc(r.id)}" ${r.id === rapor().id ? 'selected' : ''}>Rapor ${r.tahun}</option>`).join('')}</select>` : ''}
+          ${showLembagaMenu && D.rapor.length && !['monitoring', 'akun', 'cadangan'].includes(page) ? `<button type="button" class="btn dark" title="Export Rapor PBD (RKJP & ARKAS)" data-act="export-pbd">${icon('dl', 16)}</button>` : ''}
+          <button type="button" class="user-chip" data-act="ganti-pw" title="Klik untuk ganti password">
+            <div class="avatar">${esc(initials(me.nama))}</div>
+            <div style="text-align:left"><b>${esc(me.nama)}</b><small>${isAdmin() ? 'Admin Kecamatan' : 'Lembaga'}</small></div>
+          </button>
         </div>
       </div>
+
+      ${isAdmin() && activeLembagaId && !['monitoring', 'akun'].includes(page) ? `<div class="review-bar"><div><b>Meninjau: ${esc(sekolah().nama || me.nama)}</b><small> • Status ${esc(verifLatest()?.status || 'Draft')}</small></div><div class="tools">${act('modal-verif', 'Verifikasi / Catatan', '', 'sm ok')}${act('exit-review', 'Kembali ke Monitoring', '', 'sm alt')}</div></div>` : ''}
+
+      ${page !== 'dashboard' && page !== 'monitoring' ? `<div class="page-head"><div><h1>${esc(curMenu[1])}</h1><small>${page === 'akun' ? 'Kelola akun resmi & NPSN lembaga Kecamatan Ambulu' : esc(sekolah().nama || 'Lengkapi profil di menu Sekolah')}</small></div><div class="tools">${showLembagaMenu && !['akun', 'cadangan'].includes(page) ? act('print', 'Cetak PDF', '', 'alt sm') + act('excel', 'Excel', '', 'alt sm') + (D.rapor.length ? act('export-pbd', 'Export Rapor PBD', '', 'sm') : '') : ''}</div></div>` : ''}
+
       ${PAGES[page]()}
     </main>
-    <nav class="bottom">${bottom.map(k => allMenu.find(m => m[0] === k)).filter(Boolean).map(([k, l, i]) => `<button class="${page === k ? 'on' : ''}" data-act="go" data-id="${k}">${icon(i)}${l.split(' ')[0]}</button>`).join('')}<button class="${bottom.includes(page) ? '' : 'on'}" data-act="more">${icon('more')}Lainnya</button></nav>`;
+    <nav class="bottom">${bottom.map(k => allMenu.find(m => m[0] === k)).filter(Boolean).map(([k, l, i]) => `<button class="${page === k ? 'on' : ''}" data-act="go" data-id="${k}">${icon(i, 16)}${l.split(' ')[0]}</button>`).join('')}<button class="${bottom.includes(page) ? '' : 'on'}" data-act="more">${icon('more', 16)}Lainnya</button></nav>`;
 
   root.scrollTop = same ? y : 0;
-  const c = $('#cari'); if (c) c.oninput = e => { q = e.target.value; const p = e.target.selectionStart; render(); const n = $('#cari'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch {} } };
+  const c = $('#cari'); if (c) c.oninput = e => {
+    q = e.target.value;
+    if (['analisis', 'monitoring', 'akun'].includes(page)) {
+      const p = e.target.selectionStart; render();
+      const n = $('#cari'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch {} }
+    }
+  };
   const fsnp = $('#fSnp'); if (fsnp) fsnp.onchange = e => { snpFilter = e.target.value; render(); };
   const sel = $('#pilihRapor'); if (sel) sel.onchange = e => { tahunRapor = e.target.value; render(); };
   const fs = $('#fSekolah'); if (fs) fs.onsubmit = e => { e.preventDefault(); run(async () => { await save('sekolah', [{ ...sekolah(), ...collectSekolah(fs) }]); toast('Profil lembaga disimpan'); }); };
   const fl = $('#fLogo'); if (fl) fl.onchange = () => fl.files[0] && run(async () => {
     const dataUrl = await resizeLogo(fl.files[0]);
     const res = await api('upload_logo', { lembaga_id: activeLembagaId, data_url: dataUrl });
-    D.sekolah[0].logo = res.logo ?? dataUrl;
+    D.sekolah[0].logo = res.logo ?? dataUrl; cacheSet('lem:' + activeLembagaId, D);
     toast('Logo disimpan');
   });
   if (page === 'dokumen') renderDokumen();
   const fr = $('#fRapor'); if (fr) {
-    const take = f => f && run(async () => { parsed = null; parsed = await parseRapor(f); toast('File terbaca. Periksa pratinjau lalu simpan.'); }, true, 'Membaca Excel...');
+    const take = f => f && run(async () => { parsed = null; parsed = await parseRapor(f); toast('File terbaca. Periksa lalu simpan.'); }, true, 'Membaca Excel...');
     fr.onchange = e => take(e.target.files[0]);
     const d = $('#drop'); if (d) { d.ondragover = e => e.preventDefault(); d.ondrop = e => { e.preventDefault(); take(e.dataTransfer.files[0]); }; }
   }
   const ft = $('#fTpl'); if (ft) ft.onchange = () => {
     const f = ft.files[0]; ft.value = '';
     if (f && attachTargetId) run(async () => {
-      const buf = await f.arrayBuffer();
-      const wb = window.XLSX.read(buf.slice(0));
-      if (!wb.SheetNames.some(s => /RKJP/i.test(s)) || !wb.SheetNames.some(s => /ARKAS/i.test(s))) throw new Error('File Excel harus memuat sheet RKJP dan ARKAS.');
+      const buf = await f.arrayBuffer(), wb = window.XLSX.read(buf.slice(0));
+      if (!wb.SheetNames.some(s => /RKJP/i.test(s)) || !wb.SheetNames.some(s => /ARKAS/i.test(s))) throw new Error('File Excel harus memuat sheet RKJP & ARKAS.');
       await idbPutFile(attachTargetId, buf, f.name);
       const res = await api('upload_rapor_file', { lembaga_id: activeLembagaId, rapor_id: attachTargetId, nama_file: f.name, base64: bufToBase64(buf) });
       const rap = D.rapor.find(r => r.id === attachTargetId); if (rap && res.drive_file_id) rap.drive_file_id = res.drive_file_id;
-      toast('Template Excel asli berhasil dipasang & diunggah ke Drive.');
+      cacheSet('lem:' + activeLembagaId, D); toast('Template Excel asli berhasil dipasang.');
     }, true, 'Mengunggah template...');
   };
   const fi = $('#fImportOffline'); if (fi) fi.onchange = () => fi.files[0] && run(async () => {
     const data = JSON.parse(await fi.files[0].text());
     if (!confirm('Seluruh data lembaga ini akan diganti dengan isi file SIPBD Offline. Lanjutkan?')) return;
     await api('import_offline_json', { lembaga_id: activeLembagaId, data });
-    await loadLembagaData(activeLembagaId);
-    page = 'dashboard';
-    toast('Data dari SIPBD Offline berhasil diimpor!');
+    await loadLembagaData(activeLembagaId, false);
+    page = 'dashboard'; toast('Data SIPBD Offline berhasil diimpor!');
   }, true, 'Mengimpor data...');
 }
 
@@ -940,53 +1051,54 @@ root.addEventListener('click', e => {
   if (a === 'close') return $('.modal')?.remove();
   if (a === 'go') {
     $('.modal')?.remove(); page = id; filter = ''; q = ''; snpFilter = '';
-    if (id === 'monitoring') return run(loadMonitoring, true, 'Memuat data 48 lembaga...');
+    if (id === 'monitoring') return run(() => loadMonitoring(false), true, 'Memuat monitoring...');
     if (id === 'akun') return run(loadAdminUsers, true, 'Memuat akun...');
     return render();
   }
   if (a === 'more') {
     const all = [...(isAdmin() ? MENU_ADMIN : []), ...((!isAdmin() || activeLembagaId) ? MENU_LEMBAGA : [])];
-    return root.insertAdjacentHTML('beforeend', `<div class="modal"><form class="stack"><h2>Menu lainnya</h2>${all.map(([k, l]) => act('go', l, k, 'alt')).join('')}${act('close', 'Tutup', '')}</form></div>`);
+    return root.insertAdjacentHTML('beforeend', `<div class="modal"><form class="stack"><h2>Menu lainnya</h2>${all.map(([k, l]) => act('go', l, k, 'alt')).join('')}${act('logout', 'Keluar', '', 'del')}${act('close', 'Tutup', '')}</form></div>`);
   }
   if (a === 'logout') return run(async () => { await api('logout'); me = null; activeLembagaId = ''; parsed = null; }, true, 'Keluar...');
   if (a === 'ganti-pw') return openGantiPwModal(false);
   if (a === 'tab') { filter = id; return render(); }
   if (a === 'lap') { tabLap = id; return render(); }
   if (a === 'mon-tab') { monFilter = id; return render(); }
-  if (a === 'mon-refresh') return run(loadMonitoring, true, 'Menyegarkan data...');
+  if (a === 'mon-refresh') return run(() => loadMonitoring(true), true, 'Menyegarkan data...');
   if (a === 'mon-excel') return exportMonitoringExcel();
   if (a === 'akun-refresh') return run(loadAdminUsers, true, 'Memuat akun...');
-  if (a === 'open-lembaga') return run(async () => { await loadLembagaData(id); page = 'rkt'; }, true, 'Membuka data lembaga...');
-  if (a === 'exit-review') return run(async () => { activeLembagaId = ''; page = 'monitoring'; await loadMonitoring(); });
+  if (a === 'open-lembaga') return run(async () => { await loadLembagaData(id, true); page = 'rkt'; }, true, 'Membuka data lembaga...');
+  if (a === 'exit-review') return run(async () => { activeLembagaId = ''; page = 'monitoring'; await loadMonitoring(false); });
   if (a === 'mon-verif') { const r = monitoringRows.find(x => x.id === id); return openVerifModal(id, monYear, r?.status || 'Disetujui'); }
   if (a === 'modal-verif') return openVerifModal(activeLembagaId, tahunRKT(), verifLatest()?.status || 'Disetujui');
   if (a === 'ajukan-verif') {
     if (!rkts().length) return toast('Isi RKT terlebih dahulu sebelum mengajukan verifikasi.');
-    return modal('Ajukan Verifikasi RKT', [['catatan', 'Catatan pengantar untuk Admin Kecamatan (opsional)', 'area', '']], async v => {
+    return modal('Ajukan Verifikasi RKT', [['catatan', 'Catatan pengantar (opsional)', 'area', '']], async v => {
       const res = await api('submit_verifikasi', { lembaga_id: activeLembagaId, tahun: tahunRKT(), status: 'Diajukan', catatan: v.catatan });
-      if (res.item) D.verifikasi_log.push(res.item);
-      toast('RKT berhasil diajukan untuk verifikasi Admin Kecamatan.');
+      if (res.item) { D.verifikasi_log.push(res.item); cacheSet('lem:' + activeLembagaId, D); }
+      toast('RKT berhasil diajukan.');
     });
   }
   if (a === 'show-vlog') {
     return root.insertAdjacentHTML('beforeend', `<div class="modal"><form class="stack"><h2>Riwayat Verifikasi ${ta(tahunRKT())}</h2>${verifLogs().map(l => `<div class="log-item ${l.status === 'Perlu Revisi' ? 'rev' : l.status === 'Disetujui' ? 'ok' : ''}"><b>${esc(l.status)}</b> • <small>${esc(l.reviewer_nama)} — ${new Date(l.created_at).toLocaleString('id-ID')}</small><p>${esc(l.catatan || '-')}</p></div>`).join('')}<div class="row"><button type="button" class="btn" data-act="close">Tutup</button></div></form></div>`);
   }
   if (a === 'edit-user') return openUserModal(adminUsers.find(u => u.id === id) || {});
+  if (a === 'bulk-npsn') return openBulkNpsnModal();
   if (a === 'bulk-users') return openBulkUsersModal();
   if (a === 'del-user') return confirm('Hapus akun ini?') && run(async () => { await api('admin_delete_user', { user_id: id }); await loadAdminUsers(); toast('Akun dihapus'); });
   if (a === 'print') return page === 'dokumen' ? cetakDokumen() : printPage();
   if (a === 'excel') return exportRingkasExcel();
   if (a === 'export-pbd') return run(() => exportRaporPBD(id || undefined), false, 'Menyiapkan Excel Rapor PBD...');
   if (a === 'attach-tpl') { attachTargetId = id; return $('#fTpl')?.click(); }
-  if (a === 'del-logo') return confirm('Hapus logo sekolah?') && run(async () => { await api('upload_logo', { lembaga_id: activeLembagaId, data_url: '' }); D.sekolah[0].logo = ''; toast('Logo dihapus'); });
+  if (a === 'del-logo') return confirm('Hapus logo sekolah?') && run(async () => { await api('upload_logo', { lembaga_id: activeLembagaId, data_url: '' }); D.sekolah[0].logo = ''; cacheSet('lem:' + activeLembagaId, D); toast('Logo dihapus'); });
   if (a === 'backup') {
-    const blob = new Blob([JSON.stringify({ app: 'sipbd', versi: 2, ...D })], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'sipbd', versi: 3, ...D })], { type: 'application/json' });
     const l = document.createElement('a'); l.href = URL.createObjectURL(blob);
-    l.download = `cadangan-sipbd-${sekolah().npsn || 'sekolah'}-${new Date().toLocaleDateString('sv-SE')}.json`;
+    l.download = `cadangan-sipbd-${sekolah().npsn || 'lembaga'}-${new Date().toLocaleDateString('sv-SE')}.json`;
     document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 1000);
     return toast('Cadangan diunduh');
   }
-  if (a === 'reset-lembaga') return confirm('Reset seluruh data perencanaan lembaga ini?') && run(async () => { await api('reset_lembaga', { lembaga_id: activeLembagaId }); await loadLembagaData(activeLembagaId); toast('Data lembaga direset'); });
+  if (a === 'reset-lembaga') return confirm('Reset seluruh data perencanaan lembaga ini?') && run(async () => { await api('reset_lembaga', { lembaga_id: activeLembagaId }); await loadLembagaData(activeLembagaId, false); toast('Data lembaga direset'); });
   if (a === 'add-rkt-benahi') return FORMS.rkt({ jenis: 'Benahi' });
   if (a === 'add-rkt-rutin') return FORMS.rkt({ jenis: 'Rutin', identifikasi: 'Kegiatan Rutin / Operasional', snp: 'Standar Pengelolaan' });
   if (a.startsWith('edit-')) { const t = a.slice(5); return FORMS[t](D[t].find(r => r.id === id)); }
@@ -1007,23 +1119,40 @@ root.addEventListener('click', e => {
     return run(async () => {
       const lama = D.rapor.filter(r => r.tahun === parsed.tahun);
       if (lama.length && !confirm(`Rapor ${parsed.tahun} sudah ada. Ganti dengan file ini?`)) return;
-      const r = buildImport(parsed);
-      await save('rapor', [r.rapor]);
-      await save('indikator', r.indikator);
-      await save('rekomendasi', r.rekomendasi);
-      if (parsed.buf) {
-        await idbPutFile(r.rapor.id, parsed.buf, parsed.nama_file);
-        try {
-          const up = await api('upload_rapor_file', { lembaga_id: activeLembagaId, rapor_id: r.rapor.id, nama_file: parsed.nama_file, base64: bufToBase64(parsed.buf) });
-          if (up.drive_file_id) { r.rapor.drive_file_id = up.drive_file_id; await save('rapor', [r.rapor]); }
-        } catch (err) { console.warn('Upload Drive gagal (tetap tersimpan di cache lokal):', err); }
+      const built = buildImport(parsed);
+      // 1 REQUEST CEPAT: simpan rapor + indikator + rekomendasi JSON ke Google Drive!
+      const res = await api('save_rapor_bundle', {
+        lembaga_id: activeLembagaId, rapor: built.rapor,
+        indikator: built.indikator, rekomendasi: built.rekomendasi,
+        replace_ids: lama.map(x => x.id)
+      });
+      const savedRap = res.rapor || built.rapor;
+      const lamaSet = new Set(lama.map(x => x.id));
+      D.rapor = D.rapor.filter(r => !lamaSet.has(r.id)).concat([savedRap]);
+      D.indikator = D.indikator.filter(r => !lamaSet.has(r.rapor_id)).concat(built.indikator.map(i => ({ ...i, rapor_id: savedRap.id })));
+      D.rekomendasi = D.rekomendasi.filter(r => !lamaSet.has(r.rapor_id)).concat(built.rekomendasi.map(x => ({ ...x, rapor_id: savedRap.id })));
+      cacheSet('lem:' + activeLembagaId, D);
+
+      // Simpan file Excel asli lokal + unggah ke Google Drive di LATAR BELAKANG (tidak memblokir operator!)
+      const rawBuf = parsed.buf, fileName = parsed.nama_file, npsnFile = fileName.match(/[-_](\d{8})[-_]/)?.[1], nmSek = parsed.nama_sekolah;
+      if (rawBuf) {
+        await idbPutFile(savedRap.id, rawBuf, fileName);
+        const lidNow = activeLembagaId;
+        api('upload_rapor_file', { lembaga_id: lidNow, rapor_id: savedRap.id, nama_file: fileName, base64: bufToBase64(rawBuf) })
+          .then(up => {
+            if (up.drive_file_id) {
+              const target = D.rapor.find(x => x.id === savedRap.id);
+              if (target) { target.drive_file_id = up.drive_file_id; cacheSet('lem:' + lidNow, D); }
+              toast('Backup template Excel asli selesai diunggah ke Google Drive.');
+            }
+          })
+          .catch(err => console.warn('Upload latar belakang gagal (aman di cache lokal):', err));
       }
-      if (lama.length) await remove('rapor', lama.map(x => x.id));
-      const s = sekolah(), npsnFile = parsed.nama_file.match(/[-_](\d{8})[-_]/)?.[1];
-      if ((!s.nama && parsed.nama_sekolah) || (!s.npsn && npsnFile)) await save('sekolah', [{ ...s, nama: s.nama || parsed.nama_sekolah || '', npsn: s.npsn || npsnFile || '' }]);
-      tahunRapor = r.rapor.id; parsed = null; page = 'analisis';
-      toast('Rapor disimpan & template Excel siap untuk Export Rapor PBD.');
-    }, true, 'Menyimpan Rapor ke database...');
+      const s = sekolah();
+      if ((!s.nama && nmSek) || (!s.npsn && npsnFile)) await save('sekolah', [{ ...s, nama: s.nama || nmSek || '', npsn: s.npsn || npsnFile || '' }]);
+      tahunRapor = savedRap.id; parsed = null; page = 'analisis';
+      toast('Rapor disimpan! Mengunggah file Excel asli di latar belakang...');
+    }, true, 'Menyimpan Rapor ke Drive JSON...');
   }
 });
 
@@ -1036,8 +1165,8 @@ if (getToken()) {
       setBusy(true, 'Memuat sesi...');
       const res = await api('me');
       me = res.user;
-      if (isAdmin()) { page = 'monitoring'; await loadMonitoring(); }
-      else { page = 'dashboard'; await loadLembagaData(me.lembaga_id); }
+      if (isAdmin()) { page = 'monitoring'; await loadMonitoring(false); }
+      else { page = 'dashboard'; await loadLembagaData(me.lembaga_id, true); }
     } catch { me = null; }
     finally { setBusy(false); render(); }
   })();

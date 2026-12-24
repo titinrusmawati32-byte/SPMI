@@ -4,7 +4,7 @@ export const IS_PREVIEW = false;
 export const GAS_URL = 'https://script.google.com/macros/s/AKfycbzxZnCXWagofaf3hMZT-RJpUVqUUgEvXmjZF1V4GKZBClKO8lW4T5bG3eXct-bPbYbC/exec';
 
 export const APP_NAME = 'SIPBD Ambulu';
-export const APP_SUB = 'Kec. Ambulu • 48 Lembaga';
+export const APP_SUB = 'Kec. Ambulu • SDN';
 export const KECAMATAN_DEFAULT = 'Ambulu';
 export const KABUPATEN_DEFAULT = 'Jember';
 export const PROVINSI_DEFAULT = 'Jawa Timur';
