@@ -2,6 +2,7 @@ import { IS_PREVIEW, APP_NAME, APP_SUB, BULAN, BULAN_PENDEK, SNP_LIST, SNP_SHORT
 import { api, getToken, fileKeys, cacheGet, cacheSet, idbPutFile, idbDelFile, idbRefreshKeys, bufToBase64 } from './api.js';
 import { patchRaporXlsx, exportRaporPbdFallback, getOriginalRaporBuf } from './pbd-export.js';
 import { esc, rp, fmt, ta, num, tgl, baris, kode, short, validLogo, delta, jadwalText, guessJadwalMask, susunDokumen, paginate } from './pbd-doc.js';
+import { SLIDE_DEFS, buildDocx, buildPptx, renderSlideHtml } from './pbd-office.js';
 import { heroDeskSvg } from './art.js';
 
 const root = document.getElementById('sk');
@@ -58,6 +59,66 @@ let q = '', filter = '', snpFilter = '', tabLap = 'rkt', monFilter = '', monYear
 let parsed = null, attachTargetId = null;
 let monitoringRows = [], adminUsers = [];
 let busyCount = 0;
+
+/* ===== STATE STUDIO PRESENTASI & FOTO SLIDE (INDEXEDDB) ===== */
+let studioOpen = true;
+let selectedSlides = new Set(SLIDE_DEFS.map(s => s.id));
+let activeSlideId = 'cover';
+let slidePhotos = {};
+let pendingPhotoSlot = 'cover';
+let deckFsOpen = false;
+
+const PHOTO_DB = 'sipbd-slide-photos-v1';
+const PHOTO_STORE = 'photos';
+function openPhotoDb() {
+  return new Promise((res, rej) => {
+    if (!window.indexedDB) return res(null);
+    const req = indexedDB.open(PHOTO_DB, 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(PHOTO_STORE)) req.result.createObjectStore(PHOTO_STORE); };
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+async function loadSlidePhotos() {
+  try {
+    const db = await openPhotoDb(); if (!db) return;
+    const key = 'ph:' + (activeLembagaId || 'default');
+    const val = await new Promise((res, rej) => {
+      const tx = db.transaction(PHOTO_STORE, 'readonly');
+      const r = tx.objectStore(PHOTO_STORE).get(key);
+      r.onsuccess = () => res(r.result || {});
+      r.onerror = () => rej(r.error);
+    });
+    slidePhotos = (val && typeof val === 'object') ? val : {};
+    if (page === 'dokumen') updateStudioDom();
+  } catch (e) { console.warn('Gagal memuat foto slide:', e); }
+}
+async function persistSlidePhotos() {
+  try {
+    const db = await openPhotoDb(); if (!db) return;
+    const key = 'ph:' + (activeLembagaId || 'default');
+    await new Promise((res, rej) => {
+      const tx = db.transaction(PHOTO_STORE, 'readwrite');
+      tx.objectStore(PHOTO_STORE).put(slidePhotos, key);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch (e) { console.warn('Gagal menyimpan foto slide:', e); }
+}
+async function compressSlidePhoto(file) {
+  if (!/^image\/(png|jpeg|jpg|webp)$/.test(file.type)) throw new Error('Gunakan foto JPG, PNG, atau WEBP');
+  const url = URL.createObjectURL(file), img = new Image();
+  try {
+    img.src = url; await img.decode();
+    const k = Math.min(1, 1000 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width * k));
+    c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
+}
+const activeSlideList = () => SLIDE_DEFS.filter(s => selectedSlides.has(s.id));
 
 /* ===== HELPERS ===== */
 const isAdmin = () => me?.role === 'admin';
@@ -691,9 +752,81 @@ const PAGES = {
 
   dokumen() {
     const kurang = belumDiisi(), cek = [['Benahi', benahis().length], ['RKJM', D.rkjm.length], ['RKT', rkts().length], ['ARKAS', arkasRows().length]].filter(x => !x[1]).map(x => x[0]);
-    return `<div class="stack">${verifBannerHtml()}${kurang.length || cek.length ? `<div class="warn">${kurang.length ? `Profil belum lengkap (${kurang.length} isian). ${act('go', 'Lengkapi profil', 'sekolah')}` : ''}${cek.length ? `<p>Belum ada data: ${cek.join(', ')}.</p>` : ''}</div>` : ''}
-      <div class="tools">${act('print', 'Cetak / Simpan PDF', '', '')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}<small id="info">Menyusun halaman...</small></div>
-      <div class="pbdwrap"><div id="pbd" class="pbd"></div></div></div>`;
+    const list = activeSlideList();
+    if (!selectedSlides.has(activeSlideId)) activeSlideId = list[0]?.id || 'cover';
+    return `<div class="stack">
+      ${verifBannerHtml()}
+      ${kurang.length || cek.length ? `<div class="warn">${kurang.length ? `Profil belum lengkap (${kurang.length} isian). ${act('go', 'Lengkapi profil', 'sekolah')}` : ''}${cek.length ? `<p>Belum ada data: ${cek.join(', ')}.</p>` : ''}</div>` : ''}
+
+      <div class="export-cards">
+        <div class="exp-card">
+          <div class="exp-ico">PDF</div>
+          <b>Laporan PDF A4</b>
+          <p>Dokumen resmi siap cetak (Cover, Pengesahan, Verifikasi, BAB I–VI, Portrait + Landscape).</p>
+          ${act('print', 'Cetak / Simpan PDF', '', 'sm alt')}
+        </div>
+        <div class="exp-card">
+          <div class="exp-ico">DOC</div>
+          <b>Laporan Word (.docx)</b>
+          <p>Format Bookman Old Style yang bisa diedit ulang & langsung ditempel foto dokumentasi.</p>
+          ${act('dl-docx', 'Download Word (.docx)', '', 'sm')}
+        </div>
+        <div class="exp-card featured">
+          <div class="exp-ico">PPT</div>
+          <b>Presentasi Morph (.pptx)</b>
+          <p>Gaya Interlock Cobalt dengan transisi Morph otomatis, grafik interaktif & upload foto per slide.</p>
+          ${act('toggle-studio', studioOpen ? 'Tutup Studio Slide' : 'Buka Studio Slide', '', 'sm')}
+        </div>
+        <div class="exp-card">
+          <div class="exp-ico">XLS</div>
+          <b>Excel Rapor PBD (.xlsx)</b>
+          <p>Otomatis mengisi sheet RKJP & ARKAS pada file asli Rapor Pendidikan Anda.</p>
+          ${D.rapor.length ? act('export-pbd', 'Export Rapor (.xlsx)', '', 'sm ok') : '<button type="button" class="btn sm alt" disabled>Upload Rapor dulu</button>'}
+        </div>
+      </div>
+
+      ${studioOpen ? `<div class="studio-wrap" id="studioPanel">
+        <div class="row">
+          <div>
+            <h2>Studio Presentasi PBD — Interlock Cobalt (Animasi Morph)</h2>
+            <small>Centang slide yang ingin ditampilkan/diekspor, unggah foto dokumentasi per slide (tersimpan privat di browser), lalu tayang interaktif atau unduh <b>.pptx</b>.</small>
+          </div>
+          <div class="tools">
+            ${act('deck-fs', '⛶ Tayang Interaktif', '', 'sm')}
+            ${act('dl-pptx', `Download PowerPoint (${list.length} Slide)`, '', 'sm ok')}
+          </div>
+        </div>
+        <div class="studio-grid">
+          <div class="stack" style="gap:8px">
+            <div class="row">
+              <small><b>Pilih Slide (${list.length}/${SLIDE_DEFS.length})</b></small>
+              <div class="tools" style="gap:6px">
+                <button type="button" class="hero-link" style="font-size:11px;color:#3D4FE8;font-weight:700" data-act="sld-all">Semua</button>
+                <small>•</small>
+                <button type="button" class="hero-link" style="font-size:11px;color:#3D4FE8;font-weight:700" data-act="sld-min">Ringkas</button>
+              </div>
+            </div>
+            <div class="studio-list" id="studioList"></div>
+          </div>
+          <div class="stack" style="gap:10px">
+            <div class="studio-stage"><div class="studio-frame" id="studioFrame"></div></div>
+            <div class="row">
+              ${act('sld-prev', '← Sebelumnya', '', 'sm alt')}
+              <small id="studioCounter"><b>Slide 1 dari ${list.length}</b></small>
+              ${act('sld-next', 'Berikutnya →', '', 'sm alt')}
+            </div>
+            <div class="studio-photo-bar" id="studioPhotoBar"></div>
+          </div>
+        </div>
+        <input type="file" id="fSlidePhoto" accept="image/png,image/jpeg,image/webp" style="display:none">
+      </div>` : ''}
+
+      <div class="row">
+        <h3>Pratinjau Dokumen Resmi A4</h3>
+        <small id="info">Menyusun halaman...</small>
+      </div>
+      <div class="pbdwrap"><div id="pbd" class="pbd"></div></div>
+    </div>`;
   },
 
   cadangan() {
@@ -875,17 +1008,138 @@ function exportMonitoringExcel() {
   X.writeFile(wb, `Monitoring_SIPBD_Ambulu_${monYear}.xlsx`);
 }
 
-/* ===== DOKUMEN PBD ===== */
-async function renderDokumen() {
-  const el = $('#pbd'); if (!el) return;
-  try { await document.fonts.ready; } catch {}
-  el.style.zoom = 1;
-  const n = paginate(el, susunDokumen({
+/* ===== DOKUMEN PBD, WORD, POWERPOINT MORPH & MODE TAYANG ===== */
+function docCtx() {
+  return {
     sekolah: sekolah(), dok: dok(), rapor: rapor(), tahunRKT: tahunRKT(),
     inds: inds(), level1: level1(), benahis: benahis(),
     rkjmRows: D.rkjm.filter(r => Number(r.awal) === tahunRKT()),
     rkts: rkts(), arkasRows: arkasRows(), verifLatest: verifLatest(), verifLogs: verifLogs()
-  }));
+  };
+}
+function triggerDownload(bytes, filename, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+async function downloadDocx() {
+  const sNama = (sekolah().nama || 'Sekolah').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '');
+  const bytes = await buildDocx(docCtx());
+  triggerDownload(bytes, `Laporan_PBD_${sNama}_${ta(tahunRKT()).replace('/', '-')}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  toast('Laporan Word (.docx) siap diedit & ditempel foto berhasil diunduh!');
+}
+async function downloadPptx() {
+  const list = activeSlideList().map(s => s.id);
+  if (!list.length) return toast('Pilih minimal 1 slide terlebih dahulu.');
+  const sNama = (sekolah().nama || 'Sekolah').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '');
+  const bytes = await buildPptx(docCtx(), list, slidePhotos);
+  triggerDownload(bytes, `Presentasi_PBD_${sNama}_${ta(tahunRKT()).replace('/', '-')}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+  toast(`PowerPoint Morph (${list.length} slide) berhasil diunduh!`);
+}
+function updateStudioDom() {
+  const listEl = $('#studioList'), frameEl = $('#studioFrame'), ctrEl = $('#studioCounter'), pBar = $('#studioPhotoBar');
+  if (!listEl || !frameEl) return;
+  const list = activeSlideList();
+  if (!selectedSlides.has(activeSlideId)) activeSlideId = list[0]?.id || 'cover';
+  const idx = Math.max(0, list.findIndex(s => s.id === activeSlideId));
+
+  listEl.innerHTML = SLIDE_DEFS.map(s => {
+    const isSel = selectedSlides.has(s.id), isOn = s.id === activeSlideId;
+    const hasPhoto = s.id === 'pilar_rkt'
+      ? [0, 1, 2, 3].some(i => slidePhotos[`pilar_${i}`]) || !!slidePhotos.pilar_rkt
+      : !!slidePhotos[s.id];
+    return `<div class="studio-item ${isOn ? 'on' : ''}" data-act="sld-pick" data-id="${s.id}">
+      <input type="checkbox" data-sld-chk="${s.id}" ${isSel ? 'checked' : ''} ${s.locked ? 'disabled' : ''}>
+      <div style="flex:1;min-width:0"><b>${esc(s.title)}</b><small>${esc(s.sub)}</small></div>
+      ${hasPhoto ? '<span class="tag pri">FOTO</span>' : ''}
+    </div>`;
+  }).join('');
+
+  listEl.querySelectorAll('[data-sld-chk]').forEach(chk => {
+    chk.onclick = e => {
+      e.stopPropagation();
+      const id = chk.dataset.sldChk;
+      if (chk.checked) selectedSlides.add(id); else selectedSlides.delete(id);
+      if (!selectedSlides.has(activeSlideId)) activeSlideId = activeSlideList()[0]?.id || 'cover';
+      updateStudioDom();
+      const dlBtn = root.querySelector('[data-act="dl-pptx"]');
+      if (dlBtn) dlBtn.textContent = `Download PowerPoint (${activeSlideList().length} Slide)`;
+    };
+  });
+
+  const ctx = docCtx();
+  const dlBtn = root.querySelector('[data-act="dl-pptx"]');
+  if (dlBtn) dlBtn.textContent = `Download PowerPoint (${list.length} Slide)`;
+  frameEl.innerHTML = renderSlideHtml(activeSlideId, ctx, idx, list.length, slidePhotos);
+  if (ctrEl) ctrEl.innerHTML = `<b>Slide ${idx + 1} dari ${list.length}</b>`;
+  bindChartTips(frameEl);
+
+  if (pBar) {
+    if (activeSlideId === 'pilar_rkt') {
+      pBar.innerHTML = `<small><b>Upload Foto Per Pilar (maks. 4 foto):</b></small><div class="studio-pilar-slots">${[0, 1, 2, 3].map(i => {
+        const has = !!slidePhotos[`pilar_${i}`];
+        return `<div class="slot-btn ${has ? 'has' : ''}" data-act="sld-up" data-id="pilar_${i}">${has ? `✓ Pilar ${i + 1} (Ganti)` : `+ Foto Pilar ${i + 1}`}${has ? ` <span data-act="sld-del-ph" data-id="pilar_${i}" style="color:#C62F34;font-weight:800">×</span>` : ''}</div>`;
+      }).join('')}</div>`;
+    } else if (['cover', 'profil_kpi', 'monev'].includes(activeSlideId)) {
+      const has = !!slidePhotos[activeSlideId];
+      pBar.innerHTML = `<div><b style="font-size:12px">Foto Slide Aktif</b><br><small>Otomatis dikompres & disematkan ke file PowerPoint (.pptx).</small></div>
+        <div class="tools">${act('sld-up', has ? 'Ganti Foto' : '+ Upload Foto Slide', activeSlideId, 'sm')}${has ? act('sld-del-ph', 'Hapus Foto', activeSlideId, 'sm del') : ''}</div>`;
+    } else {
+      pBar.innerHTML = `<small>Slide ini menampilkan data otomatis dari aplikasi (tanpa slot foto). Gunakan slide Cover, Angka Kunci, 4 Pilar RKT, atau Monev untuk unggah foto.</small>`;
+    }
+  }
+}
+function ensureDeckTip() {
+  let t = document.getElementById('deckTip');
+  if (!t) { t = document.createElement('div'); t.id = 'deckTip'; document.body.appendChild(t); }
+  return t;
+}
+function bindChartTips(scope) {
+  const tip = ensureDeckTip();
+  scope.querySelectorAll('[data-tip]').forEach(el => {
+    el.onmousemove = e => {
+      tip.textContent = el.dataset.tip;
+      tip.style.left = Math.min(window.innerWidth - 290, e.clientX + 12) + 'px';
+      tip.style.top = Math.max(12, e.clientY - 38) + 'px';
+      tip.style.opacity = '1';
+    };
+    el.onmouseleave = () => { tip.style.opacity = '0'; };
+  });
+}
+function renderDeckFs() {
+  root.querySelector('.deck-fs')?.remove();
+  if (!deckFsOpen) return;
+  const list = activeSlideList();
+  if (!list.length) { deckFsOpen = false; return; }
+  if (!selectedSlides.has(activeSlideId)) activeSlideId = list[0].id;
+  const idx = Math.max(0, list.findIndex(s => s.id === activeSlideId));
+  const fsHtml = `<div class="deck-fs" id="deckFs">
+    <div class="deck-fs-stage">${renderSlideHtml(activeSlideId, docCtx(), idx, list.length, slidePhotos)}</div>
+    <div class="deck-fs-bar">
+      <button type="button" data-act="sld-prev">← Sebelumnya</button>
+      <span>Slide ${idx + 1} / ${list.length}</span>
+      <button type="button" data-act="sld-next">Berikutnya →</button>
+      <button type="button" data-act="deck-fs-close" style="background:#E6484D">✕ Tutup</button>
+    </div>
+  </div>`;
+  root.insertAdjacentHTML('beforeend', fsHtml);
+  bindChartTips($('#deckFs'));
+}
+function stepSlide(delta) {
+  const list = activeSlideList(); if (!list.length) return;
+  const idx = Math.max(0, list.findIndex(s => s.id === activeSlideId));
+  activeSlideId = list[(idx + delta + list.length) % list.length].id;
+  if (studioOpen && page === 'dokumen') updateStudioDom();
+  if (deckFsOpen) renderDeckFs();
+}
+async function renderDokumen() {
+  if (studioOpen) updateStudioDom();
+  const el = $('#pbd'); if (!el) return;
+  try { await document.fonts.ready; } catch {}
+  el.style.zoom = 1;
+  const n = paginate(el, susunDokumen(docCtx()));
   const lebar = el.parentElement.clientWidth - 28;
   el.style.zoom = Math.min(1, lebar / Math.max(...[...el.children].map(p => p.offsetWidth)));
   const info = $('#info'); if (info) info.textContent = `${n} halaman siap cetak`;
@@ -1018,7 +1272,16 @@ function render() {
     D.sekolah[0].logo = res.logo ?? dataUrl; cacheSet('lem:' + activeLembagaId, D);
     toast('Logo disimpan');
   });
-  if (page === 'dokumen') renderDokumen();
+  if (page === 'dokumen') { renderDokumen(); if (!Object.keys(slidePhotos).length) loadSlidePhotos(); }
+  const fsp = $('#fSlidePhoto'); if (fsp) fsp.onchange = () => {
+    const f = fsp.files[0]; fsp.value = '';
+    if (f) run(async () => {
+      slidePhotos[pendingPhotoSlot] = await compressSlidePhoto(f);
+      await persistSlidePhotos();
+      updateStudioDom();
+      toast('Foto slide disimpan & siap masuk PowerPoint!');
+    }, false, 'Mengompres foto slide...');
+  };
   const fr = $('#fRapor'); if (fr) {
     const take = f => f && run(async () => { parsed = null; parsed = await parseRapor(f); toast('File terbaca. Periksa lalu simpan.'); }, true, 'Membaca Excel...');
     fr.onchange = e => take(e.target.files[0]);
@@ -1087,6 +1350,27 @@ root.addEventListener('click', e => {
   if (a === 'bulk-users') return openBulkUsersModal();
   if (a === 'del-user') return confirm('Hapus akun ini?') && run(async () => { await api('admin_delete_user', { user_id: id }); await loadAdminUsers(); toast('Akun dihapus'); });
   if (a === 'print') return page === 'dokumen' ? cetakDokumen() : printPage();
+  if (a === 'dl-docx') return run(downloadDocx, false, 'Menyusun Word (.docx)...');
+  if (a === 'dl-pptx') return run(downloadPptx, false, 'Menyusun PowerPoint Morph (.pptx)...');
+  if (a === 'toggle-studio') { studioOpen = !studioOpen; return render(); }
+  if (a === 'sld-all') { selectedSlides = new Set(SLIDE_DEFS.map(s => s.id)); return updateStudioDom(); }
+  if (a === 'sld-min') { selectedSlides = new Set(SLIDE_DEFS.filter(s => s.ringkas || s.locked).map(s => s.id)); return updateStudioDom(); }
+  if (a === 'sld-pick') { activeSlideId = id; if (!selectedSlides.has(id)) selectedSlides.add(id); return updateStudioDom(); }
+  if (a === 'sld-prev') return stepSlide(-1);
+  if (a === 'sld-next') return stepSlide(1);
+  if (a === 'sld-up') { pendingPhotoSlot = id || activeSlideId; return $('#fSlidePhoto')?.click(); }
+  if (a === 'sld-del-ph') {
+    e.stopPropagation();
+    delete slidePhotos[id]; persistSlidePhotos();
+    updateStudioDom(); return toast('Foto slide dihapus.');
+  }
+  if (a === 'deck-fs') { deckFsOpen = true; renderDeckFs(); try { $('#deckFs')?.requestFullscreen?.(); } catch {} return; }
+  if (a === 'deck-fs-close') {
+    deckFsOpen = false;
+    try { if (document.fullscreenElement) document.exitFullscreen?.(); } catch {}
+    document.getElementById('deckTip')?.style.setProperty('opacity', '0');
+    return renderDeckFs();
+  }
   if (a === 'excel') return exportRingkasExcel();
   if (a === 'export-pbd') return run(() => exportRaporPBD(id || undefined), false, 'Menyiapkan Excel Rapor PBD...');
   if (a === 'attach-tpl') { attachTargetId = id; return $('#fTpl')?.click(); }
@@ -1154,6 +1438,17 @@ root.addEventListener('click', e => {
       toast('Rapor disimpan! Mengunggah file Excel asli di latar belakang...');
     }, true, 'Menyimpan Rapor ke Drive JSON...');
   }
+});
+
+/* ===== KEYBOARD NAVIGASI SLIDESHOW MORPH ===== */
+document.addEventListener('keydown', e => {
+  if (!deckFsOpen) return;
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); stepSlide(1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); stepSlide(-1); }
+  else if (e.key === 'Escape') { deckFsOpen = false; document.getElementById('deckTip')?.style.setProperty('opacity', '0'); renderDeckFs(); }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && deckFsOpen) { /* keep overlay open until user closes or presses Esc */ }
 });
 
 /* ===== MULAI ===== */

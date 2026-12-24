@@ -11,7 +11,7 @@ const CRC_TBL = (() => {
   }
   return t;
 })();
-function crc32(u8) {
+export function crc32(u8) {
   let c = 0xFFFFFFFF;
   for (let i = 0; i < u8.length; i++) c = CRC_TBL[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
   return (c ^ 0xFFFFFFFF) >>> 0;
@@ -61,7 +61,7 @@ async function zipEntryBytes(e) {
   if (e.method === 8) return await inflateRaw(e.compData);
   throw new Error('Metode kompresi ZIP tidak didukung: ' + e.method);
 }
-async function zipWrite(entries) {
+export async function zipWrite(entries) {
   const localParts = [], cdParts = [];
   let offset = 0;
   for (const e of entries) {
