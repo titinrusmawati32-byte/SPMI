@@ -414,7 +414,21 @@ export async function buildDocx(ctx) {
  * BAGIAN 2: GENERATOR POWERPOINT (.PPTX) — INTERLOCK COBALT + MORPH OOXML
  * ===================================================================== */
 function pptMorphTransition() {
-  return `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159"><p:transition spd="med"><p159:morph option="byObject"/></p:transition></mc:Choice><mc:Fallback><p:transition spd="med"><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>`;
+  return `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159"><p:transition spd="slow" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" p14:dur="1200" advClick="1"><p159:morph option="byObject"/></p:transition></mc:Choice><mc:Fallback><p:transition spd="slow" advClick="1"><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>`;
+}
+
+/* Entrance animation OOXML (auto Fade-In berurutan saat slide dibuka — jalan di semua versi PowerPoint, WPS & Google Slides) */
+function pptTimingXml(spids) {
+  const list = (spids || []).filter(Boolean).slice(0, 14);
+  if (!list.length) return '';
+  let cid = 3;
+  const items = list.map((spid, i) => {
+    const outerId = cid++, innerId = cid++, effId = cid++, setId = cid++, animId = cid++;
+    const delay = i * 95;
+    const nodeType = i === 0 ? 'afterEffect' : 'withEffect';
+    return `<p:par><p:cTn id="${outerId}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="${innerId}" fill="hold"><p:stCondLst><p:cond delay="${delay}"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="${effId}" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="${nodeType}"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="${setId}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="${animId}" dur="480" fill="hold"/><p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>`;
+  }).join('');
+  return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>${items}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
 }
 
 export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
@@ -432,30 +446,35 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
 
   const makeSlide = (slideIdx, totalSlides, slideId) => {
     const shapes = [];
+    const animIds = [];
     const rels = [`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`];
     let sid = 2, relSeq = 2;
 
     const addRect = (name, x, y, w, h, fillHex, o = {}) => {
+      const myId = sid++;
+      if (!String(name).startsWith('!!') && !o.noAnim) animIds.push(myId);
       const geom = o.geom || 'rect';
       const adj = o.r ? `<a:avLst><a:gd name="adj" fmla="val ${Math.round(o.r)}"/></a:avLst>` : '<a:avLst/>';
       const fill = o.grad ? `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="${o.grad[0]}"/></a:gs><a:gs pos="100000"><a:srgbClr val="${o.grad[1]}"/></a:gs></a:gsLst><a:lin ang="${o.ang || 8100000}" scaled="1"/></a:gradFill>` : fillHex ? `<a:solidFill><a:srgbClr val="${fillHex}"/></a:solidFill>` : '<a:noFill/>';
       const ln = o.stroke ? `<a:ln w="${Math.round((o.sw || 1) * 12700)}"><a:solidFill><a:srgbClr val="${o.stroke}"/></a:solidFill></a:ln>` : '<a:ln><a:noFill/></a:ln>';
       const rot = o.rot ? ` rot="${Math.round(o.rot * 60000)}"` : '';
       const tx = o.text != null ? `<p:txBody><a:bodyPr wrap="square" lIns="${px(o.pl ?? 10)}" tIns="${px(o.pt ?? 6)}" rIns="${px(o.pr ?? 10)}" bIns="${px(o.pb ?? 6)}" anchor="${o.anchor || 'ctr'}"/><a:lstStyle/>${String(o.text).split('\n').map(line => `<a:p><a:pPr algn="${o.algn || 'l'}"/><a:r><a:rPr lang="id-ID" sz="${pt(o.sz || 13)}" b="${o.b ? 1 : 0}" i="${o.i ? 1 : 0}"><a:solidFill><a:srgbClr val="${o.color || white}"/></a:solidFill><a:latin typeface="Calibri"/></a:rPr><a:t>${xEsc(line)}</a:t></a:r></a:p>`).join('')}</p:txBody>` : '';
-      shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${sid++}" name="${xEsc(name)}"/><p:cNvSpPr txBox="${o.txBox ? 1 : 0}"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm${rot}><a:off x="${px(x)}" y="${px(y)}"/><a:ext cx="${px(w)}" cy="${px(h)}"/></a:xfrm><a:prstGeom prst="${geom}">${adj}</a:prstGeom>${fill}${ln}</p:spPr>${tx}</p:sp>`);
+      shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${myId}" name="${xEsc(name)}"/><p:cNvSpPr txBox="${o.txBox ? 1 : 0}"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm${rot}><a:off x="${px(x)}" y="${px(y)}"/><a:ext cx="${px(w)}" cy="${px(h)}"/></a:xfrm><a:prstGeom prst="${geom}">${adj}</a:prstGeom>${fill}${ln}</p:spPr>${tx}</p:sp>`);
     };
 
-    const addText = (name, x, y, w, h, text, o = {}) => addRect(name, x, y, w, h, null, { ...o, txBox: 1, color: o.color || ink, pl: o.pl ?? 0, pt: o.pt ?? 0, pr: o.pr ?? 0, pb: o.pb ?? 0, anchor: o.anchor || 't' });
+    const addText = (name, x, y, w, h, text, o = {}) => addRect(name, x, y, w, h, null, { ...o, text, txBox: 1, color: o.color || ink, pl: o.pl ?? 0, pt: o.pt ?? 0, pr: o.pr ?? 0, pb: o.pb ?? 0, anchor: o.anchor || 't' });
 
     const addPhoto = (name, dataUrl, x, y, w, h, label) => {
       const parsed = dataUrlToBytes(dataUrl);
       if (parsed && parsed.ext !== 'webp') {
+        const myId = sid++;
+        if (!String(name).startsWith('!!')) animIds.push(myId);
         const fname = `img${mediaSeq++}.${parsed.ext}`;
         mediaEntries.push(zipEntry(`ppt/media/${fname}`, parsed.bytes));
         mediaExts.add(parsed.ext + '|' + parsed.mime);
         const rid = `rId${relSeq++}`;
         rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${fname}"/>`);
-        shapes.push(`<p:pic><p:nvPicPr><p:cNvPr id="${sid++}" name="${xEsc(name)}"/><p:cNvPicPr><a:picLocks noChangeAspect="0"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${px(x)}" y="${px(y)}"/><a:ext cx="${px(w)}" cy="${px(h)}"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 10000"/></a:avLst></a:prstGeom><a:ln w="12700"><a:solidFill><a:srgbClr val="E0E4F8"/></a:solidFill></a:ln></p:spPr></p:pic>`);
+        shapes.push(`<p:pic><p:nvPicPr><p:cNvPr id="${myId}" name="${xEsc(name)}"/><p:cNvPicPr><a:picLocks noChangeAspect="0"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${px(x)}" y="${px(y)}"/><a:ext cx="${px(w)}" cy="${px(h)}"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 10000"/></a:avLst></a:prstGeom><a:ln w="12700"><a:solidFill><a:srgbClr val="E0E4F8"/></a:solidFill></a:ln></p:spPr></p:pic>`);
         return;
       }
       addRect(name, x, y, w, h, 'EEF0FA', { geom: 'roundRect', r: 10000, stroke: 'D5DCF4', sw: 1, text: label || 'Slot Foto\n(Klik kanan → Change Picture)', color: '4B57B8', sz: 12, b: 1, algn: 'ctr', anchor: 'ctr' });
@@ -496,9 +515,26 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       if (sub) addText('slide-sub', 48, 76, 1130, 32, sub, { color: mut, sz: 12.5 });
     };
 
+    // Continuous Morph shape (!!hero-bg exists on EVERY slide so Morph glides smoothly across all 12 slides!)
+    const heroMap = {
+      cover: [34, 28, 1164, 664, 6500],
+      profil_kpi: [48, 126, 250, 155, 14000],
+      highlight6: [48, 108, 180, 7, 50000],
+      chart_rapor: [48, 108, 420, 7, 50000],
+      pilar_rkt: [48, 122, 1138, 46, 50000],
+      akar_benahi: [592, 362, 50, 50, 12000],
+      rkjm: [48, 108, 300, 7, 50000],
+      rkt_snp: [48, 108, 620, 7, 50000],
+      jadwal: [48, 108, 920, 7, 50000],
+      anggaran: [48, 108, 1138, 7, 50000],
+      monev: [48, 130, 540, 500, 10000],
+      penutup: [48, 168, 1138, 430, 10000]
+    };
+    const hm = heroMap[slideId] || [48, 108, 300, 7, 50000];
+    addRect('!!hero-bg', hm[0], hm[1], hm[2], hm[3], cobalt, { geom: 'roundRect', r: hm[4], grad: [cobalt, cobalt2], ang: 5400000 });
+
     // ===== ISI PER SLIDE =====
     if (slideId === 'cover') {
-      addRect('!!hero-bg', 34, 28, 1164, 664, cobalt, { geom: 'roundRect', r: 6500, grad: [cobalt, cobalt2], ang: 5400000 });
       addRect('cover-notch-tr', 580, 28, 618, 440, white, { geom: 'roundRect', r: 8000 });
       addPhoto('photo-cover', slidePhotos.cover, 602, 46, 578, 404, 'Foto Utama Sekolah / Kegiatan');
       addRect('cover-notch-bl', 34, 506, 420, 186, white, { geom: 'roundRect', r: 9000 });
@@ -510,7 +546,6 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       addText('cover-verif', 602, 488, 560, 44, `Status Verifikasi Kecamatan: ${m.vStatus}`, { color: white, sz: 15, b: 1 });
       addText('cover-periode', 602, 536, 560, 34, `Periode RKJM ${m.periode}  •  ${m.rkts.length} Kegiatan RKT`, { color: 'DCE3FF', sz: 12.5 });
     } else if (slideId === 'profil_kpi') {
-      addRect('!!hero-bg', 48, 96, 520, 540, cobalt, { geom: 'roundRect', r: 6500, grad: [cobalt, cobalt2] });
       header('Angka Kunci Sekolah', `${m.s.nama || ''} • Tahun Ajaran ${m.TA} • Periode RKJM ${m.periode}`);
       const tiles = [
         [48, 126, 250, 155, cobalt, white, m.scored.length ? fmt(Math.round(m.avg * 10) / 10) : '-', 'Rata-rata Skor Indikator Utama'],
@@ -558,12 +593,11 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       }
     } else if (slideId === 'pilar_rkt') {
       header('4 Pilar Program RKT Utama', `Dipetakan ke 8 Standar Nasional Pendidikan • Tahun Ajaran ${m.TA}`);
-      addRect('!!hero-bg', 48, 122, 1138, 46, soft, { geom: 'roundRect', r: 50000 });
       const pillars = m.rkts.slice(0, 4);
       [0, 1, 2, 3].forEach(i => {
         const x = 48 + i * 290, w = 266, r = pillars[i];
         const label = r ? `${r.jenis || 'Benahi'} • ${SNP_SHORT[r.snp] || 'SNP'}` : `Pilar ${i + 1}`;
-        addRect(`pil-pill-${i}`, x + 12, 128, w - 24, 34, i === 0 ? cobalt : 'D5DCF4', { geom: 'roundRect', r: 50000, text: label, color: i === 0 ? white : ink, sz: 10.5, b: 1, algn: 'ctr' });
+        addRect(`pil-pill-${i}`, x + 12, 128, w - 24, 34, i === 0 ? white : 'E8ECFF', { geom: 'roundRect', r: 50000, text: label, color: i === 0 ? cobalt : ink, sz: 10.5, b: 1, algn: 'ctr' });
         addPhoto(`photo-pilar-${i}`, slidePhotos[`pilar_${i}`] || (i === 0 ? slidePhotos.pilar_rkt : ''), x, 190, w, 260, `Foto Pilar ${i + 1}`);
         addRect(`pil-box-${i}`, x, 464, w, 178, i % 2 === 0 ? cobalt : soft, { geom: 'roundRect', r: 10000 });
         addText(`pil-t-${i}`, x + 16, 480, w - 32, 90, r ? r.kegiatan : 'Tambahkan kegiatan di menu RKT', { color: i % 2 === 0 ? white : ink, sz: 12.5, b: 1 });
@@ -573,7 +607,6 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       header('Matriks Akar Masalah & Program Benahi', 'Prioritas perbaikan utama dari Rapor Pendidikan');
       const items = m.benahis.slice(0, 4);
       const pos = [[48, 130, true], [628, 130, false], [48, 396, false], [628, 396, true]];
-      addRect('akar-bridge', 592, 362, 50, 50, cobalt, { geom: 'roundRect', r: 12000 });
       pos.forEach(([x, y, blue], i) => {
         const b = items[i];
         addRect(`ak-${i}`, x, y, 558, 244, blue ? cobalt : soft, { geom: 'roundRect', r: 12000, grad: blue ? [cobalt, cobalt2] : null });
@@ -622,14 +655,12 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       });
     } else if (slideId === 'monev') {
       header('Monitoring, Evaluasi & Verifikasi', `Status Kecamatan Ambulu: ${m.vStatus}`);
-      addRect('mv-left', 48, 130, 540, 500, cobalt, { geom: 'roundRect', r: 10000, grad: [cobalt, cobalt2] });
       addText('mv-st-l', 82, 166, 470, 30, 'STATUS VERIFIKASI KECAMATAN', { color: 'DCE3FF', sz: 12, b: 1 });
       addText('mv-st', 82, 206, 470, 62, m.vStatus.toUpperCase(), { color: white, sz: 34, b: 1 });
       addText('mv-cat', 82, 290, 470, 180, ctx.verifLatest?.catatan || 'Dokumen PBD siap diverifikasi atau dilaksanakan sesuai jadwal tahun ajaran.', { color: 'F0F3FF', sz: 14 });
       addText('mv-by', 82, 520, 470, 60, `Pemeriksa: ${ctx.verifLatest?.reviewer_nama || m.dk.pengawas || 'Admin Kecamatan Ambulu'}`, { color: 'DCE3FF', sz: 12 });
       addPhoto('photo-monev', slidePhotos.monev, 616, 130, 570, 500, 'Foto Rapat / Monitoring Sekolah');
     } else if (slideId === 'penutup') {
-      addRect('!!hero-bg', 48, 168, 1138, 430, cobalt, { geom: 'roundRect', r: 10000, grad: [cobalt, cobalt2], ang: 5400000 });
       addText('cl-top', 48, 72, 760, 44, m.s.nama || 'SATUAN PENDIDIKAN', { color: cobalt, sz: 24, b: 1 });
       addText('cl-title', 96, 236, 760, 160, 'Terima Kasih\n& Komitmen Bersama', { color: white, sz: 42, b: 1 });
       addText('cl-sub', 96, 412, 760, 74, `Mari wujudkan peningkatan mutu layanan pendidikan berbasis data\n${m.s.nama || ''} • Tahun Ajaran ${m.TA}`, { color: 'E0E6FF', sz: 15 });
@@ -638,7 +669,8 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
     }
 
     const trans = slideIdx > 0 ? pptMorphTransition() : '';
-  const slideXml = `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${shapes.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${trans}</p:sld>`;
+    const timing = pptTimingXml(animIds);
+  const slideXml = `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${shapes.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${trans}${timing}</p:sld>`;
     const sNum = slideIdx + 1;
     slideEntries.push(zipEntry(`ppt/slides/slide${sNum}.xml`, xmlBytes(slideXml)));
     slideEntries.push(zipEntry(`ppt/slides/_rels/slide${sNum}.xml.rels`, xmlBytes(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`)));
