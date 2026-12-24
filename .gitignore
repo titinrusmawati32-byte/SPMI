@@ -2,5 +2,9 @@
 gas/
 .vercel/
 *.orig.html
+*.xlsx
+*.xls
+*.json
+!vercel.json
 .DS_Store
 Thumbs.db
