@@ -1,7 +1,7 @@
 // KONFIGURASI APLIKASI
 // Ubah IS_PREVIEW ke false setelah GAS di-deploy dan isi GAS_URL di bawah.
-export const IS_PREVIEW = true;
-export const GAS_URL = 'URL_DEPLOY_GAS_ANDA_DISINI';
+export const IS_PREVIEW = false;
+export const GAS_URL = 'https://script.google.com/macros/s/AKfycbzxZnCXWagofaf3hMZT-RJpUVqUUgEvXmjZF1V4GKZBClKO8lW4T5bG3eXct-bPbYbC/exec';
 
 export const APP_NAME = 'SIPBD Ambulu';
 export const APP_SUB = 'Kec. Ambulu • 48 Lembaga';
