@@ -1,0 +1,6 @@
+# Simpan backend GAS & file lokal di luar repo GitHub/Vercel
+gas/
+.vercel/
+*.orig.html
+.DS_Store
+Thumbs.db
