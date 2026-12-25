@@ -27,7 +27,8 @@ const I = {
   eye: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   eyeoff: 'M17.94 17.94A10.94 10.94 0 0 1 12 20C5 20 1 12 1 12a21.77 21.77 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19M1 1l22 22',
   cal: 'M3 8h18M8 2v4M16 2v4M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
-  key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'
+  key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
+  chev: 'M15 18l-6-6 6-6'
 };
 const icon = (n, sz = 17) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 
@@ -62,6 +63,7 @@ let busyCount = 0;
 
 /* ===== STATE STUDIO PRESENTASI & FOTO SLIDE (INDEXEDDB) ===== */
 let studioOpen = true;
+let sideMini = (() => { try { return localStorage.getItem('sipbd_side_mini') === '1'; } catch { return false; } })();
 let selectedTemplate = (() => { try { return localStorage.getItem('sipbd_ppt_tpl') || 'cobalt'; } catch { return 'cobalt'; } })();
 let selectedSlides = new Set(SLIDE_DEFS.map(s => s.id));
 let activeSlideId = 'cover';
@@ -1221,30 +1223,39 @@ function renderLogin() {
   };
 }
 
-/* ===== SHELL UTAMA (DOUBLE-RAIL SIDEBAR + TOPBAR SESUAI REFERENSI GAMBAR 1) ===== */
+/* ===== SHELL UTAMA (SIDEBAR KACA EMERALD COLLAPSIBLE) ===== */
 function render() {
   if (!me) return renderLogin();
   const showLembagaMenu = !isAdmin() || !!activeLembagaId;
   const allMenu = [...(isAdmin() ? MENU_ADMIN : []), ...(showLembagaMenu ? MENU_LEMBAGA : [])];
   if (!PAGES[page]) page = isAdmin() ? 'monitoring' : 'dashboard';
   const curMenu = allMenu.find(m => m[0] === page) || allMenu[0];
-  const railMenu = isAdmin() && !activeLembagaId ? MENU_ADMIN : [MENU_LEMBAGA[0], MENU_LEMBAGA[2], MENU_LEMBAGA[3], MENU_LEMBAGA[6], MENU_LEMBAGA[7], MENU_LEMBAGA[9]];
-  const navBtn = ([k, l, i]) => `<button class="nav ${page === k ? 'on' : ''}" data-act="go" data-id="${k}">${icon(i, 16)}<span>${l}</span></button>`;
+  const navBtn = ([k, l, i]) => `<button class="nav ${page === k ? 'on' : ''}" data-act="go" data-id="${k}" title="${esc(l)}"><span class="nav-ico">${icon(i, 16)}</span><span class="nav-lbl">${l}</span></button>`;
+  const lembagaGroups = [
+    ['Utama', MENU_LEMBAGA.slice(0, 2)],
+    ['Data Rapor', MENU_LEMBAGA.slice(2, 4)],
+    ['Perencanaan', MENU_LEMBAGA.slice(4, 8)],
+    ['Output', MENU_LEMBAGA.slice(8, 11)]
+  ];
   const bottom = isAdmin() && !activeLembagaId ? ['monitoring', 'akun'] : ['dashboard', 'analisis', 'rkt', 'arkas'];
   const y = root.scrollTop, same = render.last === page; render.last = page;
 
-  root.innerHTML = `
-    <div class="rail" aria-hidden="true">
-      <div class="rail-logo">${logoImg() || icon('chart', 19)}</div>
-      ${railMenu.map(([k, l, i]) => `<button type="button" class="rail-btn ${page === k ? 'on' : ''}" title="${esc(l)}" data-act="go" data-id="${k}">${icon(i, 18)}</button>`).join('')}
-      <button type="button" class="rail-btn" style="margin-top:auto" title="Ganti Password" data-act="ganti-pw">${icon('key', 17)}</button>
-    </div>
+  root.innerHTML = `<div class="app-shell ${sideMini ? 'is-mini' : ''}">
     <aside class="side">
-      <div class="brand"><b>${esc(APP_NAME)}</b><small>${esc(APP_SUB)}</small></div>
-      ${isAdmin() ? `<div class="nav-sep">Admin Kec.</div>${MENU_ADMIN.map(navBtn).join('')}` : ''}
-      ${showLembagaMenu ? `${isAdmin() ? '<div class="nav-sep">Lembaga</div>' : ''}${MENU_LEMBAGA.map(navBtn).join('')}` : ''}
+      <div class="side-head">
+        <div class="brand-row">
+          <div class="orb-logo">${logoImg() || icon('chart', 19)}</div>
+          <div class="brand"><b>${esc(APP_NAME)}</b><small>${esc(APP_SUB)}</small></div>
+        </div>
+        <button type="button" class="tgl-btn" data-act="toggle-side" title="${sideMini ? 'Perbesar Sidebar' : 'Perkecil Sidebar'}" aria-label="Perkecil atau perbesar sidebar">${icon('chev', 15)}</button>
+      </div>
+      <div class="side-nav">
+        ${isAdmin() ? `<div class="nav-sep">Admin Kec.</div>${MENU_ADMIN.map(navBtn).join('')}` : ''}
+        ${showLembagaMenu ? lembagaGroups.map(([g, list]) => `<div class="nav-sep">${g}</div>${list.map(navBtn).join('')}`).join('') : ''}
+      </div>
       <div class="side-foot">
-        <button type="button" class="logout-btn" data-act="logout">${icon('logout', 16)}<span>Keluar</span></button>
+        <button type="button" class="key-btn" title="Ganti Password" data-act="ganti-pw">${icon('key', 16)}</button>
+        <button type="button" class="logout-btn" title="Keluar" data-act="logout">${icon('logout', 16)}<span>Keluar</span></button>
       </div>
     </aside>
     <main class="main">
@@ -1269,6 +1280,7 @@ function render() {
 
       ${PAGES[page]()}
     </main>
+    </div>
     <nav class="bottom">${bottom.map(k => allMenu.find(m => m[0] === k)).filter(Boolean).map(([k, l, i]) => `<button class="${page === k ? 'on' : ''}" data-act="go" data-id="${k}">${icon(i, 16)}${l.split(' ')[0]}</button>`).join('')}<button class="${bottom.includes(page) ? '' : 'on'}" data-act="more">${icon('more', 16)}Lainnya</button></nav>`;
 
   root.scrollTop = same ? y : 0;
@@ -1328,6 +1340,13 @@ root.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === 'close') return $('.modal')?.remove();
+  if (a === 'toggle-side') {
+    sideMini = !sideMini;
+    try { localStorage.setItem('sipbd_side_mini', sideMini ? '1' : '0'); } catch {}
+    root.querySelector('.app-shell')?.classList.toggle('is-mini', sideMini);
+    if (page === 'dokumen') setTimeout(renderDokumen, 320);
+    return;
+  }
   if (a === 'go') {
     $('.modal')?.remove(); page = id; filter = ''; q = ''; snpFilter = '';
     if (id === 'monitoring') return run(() => loadMonitoring(false), true, 'Memuat monitoring...');
