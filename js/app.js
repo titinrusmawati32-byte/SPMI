@@ -2,7 +2,7 @@ import { IS_PREVIEW, APP_NAME, APP_SUB, BULAN, BULAN_PENDEK, SNP_LIST, SNP_SHORT
 import { api, getToken, fileKeys, cacheGet, cacheSet, idbPutFile, idbDelFile, idbRefreshKeys, bufToBase64 } from './api.js';
 import { patchRaporXlsx, exportRaporPbdFallback, getOriginalRaporBuf } from './pbd-export.js';
 import { esc, rp, fmt, ta, num, tgl, baris, kode, short, validLogo, delta, jadwalText, guessJadwalMask, susunDokumen, paginate } from './pbd-doc.js';
-import { SLIDE_DEFS, buildDocx, buildPptx, renderSlideHtml } from './pbd-office.js';
+import { SLIDE_DEFS, PPT_TEMPLATES, buildDocx, buildPptx, renderSlideHtml } from './pbd-office.js';
 import { heroDeskSvg } from './art.js';
 
 const root = document.getElementById('sk');
@@ -62,6 +62,7 @@ let busyCount = 0;
 
 /* ===== STATE STUDIO PRESENTASI & FOTO SLIDE (INDEXEDDB) ===== */
 let studioOpen = true;
+let selectedTemplate = (() => { try { return localStorage.getItem('sipbd_ppt_tpl') || 'cobalt'; } catch { return 'cobalt'; } })();
 let selectedSlides = new Set(SLIDE_DEFS.map(s => s.id));
 let activeSlideId = 'cover';
 let slidePhotos = {};
@@ -788,13 +789,17 @@ const PAGES = {
       ${studioOpen ? `<div class="studio-wrap" id="studioPanel">
         <div class="row">
           <div>
-            <h2>Studio Presentasi PBD — Interlock Cobalt (Animasi Morph)</h2>
-            <small>Centang slide yang ingin ditampilkan/diekspor, unggah foto dokumentasi per slide (tersimpan privat di browser), lalu tayang interaktif atau unduh <b>.pptx</b>.</small>
+            <h2>Studio Presentasi PBD — 6 Pilihan Template + Animasi Morph</h2>
+            <small>Pilih gaya desain presentasi di bawah, centang slide, unggah foto per slide (tersimpan privat di browser), lalu tayang interaktif atau unduh <b>.pptx</b>.</small>
           </div>
           <div class="tools">
             ${act('deck-fs', '⛶ Tayang Interaktif', '', 'sm')}
             ${act('dl-pptx', `Download PowerPoint (${list.length} Slide)`, '', 'sm ok')}
           </div>
+        </div>
+        <div class="stack" style="gap:6px">
+          <small><b>Pilih Desain Template (${PPT_TEMPLATES.length} Pilihan):</b></small>
+          <div class="tpl-picker" id="tplPicker"></div>
         </div>
         <div class="studio-grid">
           <div class="stack" style="gap:8px">
@@ -1033,14 +1038,25 @@ async function downloadDocx() {
 async function downloadPptx() {
   const list = activeSlideList().map(s => s.id);
   if (!list.length) return toast('Pilih minimal 1 slide terlebih dahulu.');
+  const tpl = PPT_TEMPLATES.find(t => t.id === selectedTemplate) || PPT_TEMPLATES[0];
   const sNama = (sekolah().nama || 'Sekolah').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '');
-  const bytes = await buildPptx(docCtx(), list, slidePhotos);
-  triggerDownload(bytes, `Presentasi_PBD_${sNama}_${ta(tahunRKT()).replace('/', '-')}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
-  toast(`PowerPoint Morph (${list.length} slide) berhasil diunduh!`);
+  const bytes = await buildPptx(docCtx(), list, slidePhotos, selectedTemplate);
+  triggerDownload(bytes, `Presentasi_PBD_${tpl.id}_${sNama}_${ta(tahunRKT()).replace('/', '-')}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+  toast(`PowerPoint ${tpl.name} (${list.length} slide, Morph + Animasi) diunduh!`);
 }
 function updateStudioDom() {
-  const listEl = $('#studioList'), frameEl = $('#studioFrame'), ctrEl = $('#studioCounter'), pBar = $('#studioPhotoBar');
+  const tplEl = $('#tplPicker'), listEl = $('#studioList'), frameEl = $('#studioFrame'), ctrEl = $('#studioCounter'), pBar = $('#studioPhotoBar');
   if (!listEl || !frameEl) return;
+  const tpl = PPT_TEMPLATES.find(t => t.id === selectedTemplate) || PPT_TEMPLATES[0];
+  if (tplEl) {
+    tplEl.innerHTML = PPT_TEMPLATES.map(t => `<button type="button" class="tpl-card ${t.id === tpl.id ? 'on' : ''}" data-act="tpl-pick" data-id="${t.id}" title="${esc(t.desc)}">
+      <div class="tpl-dots">${t.swatch.map(c => `<i style="background:${c}"></i>`).join('')}</div>
+      <b>${esc(t.name)}</b>
+      <small>${esc(t.tag)}</small>
+    </button>`).join('');
+  }
+  const stg = frameEl.parentElement;
+  if (stg) stg.style.background = `linear-gradient(135deg,${tpl.swatch[0]},${tpl.swatch[1]})`;
   const list = activeSlideList();
   if (!selectedSlides.has(activeSlideId)) activeSlideId = list[0]?.id || 'cover';
   const idx = Math.max(0, list.findIndex(s => s.id === activeSlideId));
@@ -1072,7 +1088,7 @@ function updateStudioDom() {
   const ctx = docCtx();
   const dlBtn = root.querySelector('[data-act="dl-pptx"]');
   if (dlBtn) dlBtn.textContent = `Download PowerPoint (${list.length} Slide)`;
-  frameEl.innerHTML = renderSlideHtml(activeSlideId, ctx, idx, list.length, slidePhotos);
+  frameEl.innerHTML = renderSlideHtml(activeSlideId, ctx, idx, list.length, slidePhotos, selectedTemplate);
   if (ctrEl) ctrEl.innerHTML = `<b>Slide ${idx + 1} dari ${list.length}</b>`;
   bindChartTips(frameEl);
 
@@ -1116,7 +1132,7 @@ function renderDeckFs() {
   if (!selectedSlides.has(activeSlideId)) activeSlideId = list[0].id;
   const idx = Math.max(0, list.findIndex(s => s.id === activeSlideId));
   const fsHtml = `<div class="deck-fs" id="deckFs">
-    <div class="deck-fs-stage">${renderSlideHtml(activeSlideId, docCtx(), idx, list.length, slidePhotos)}</div>
+    <div class="deck-fs-stage">${renderSlideHtml(activeSlideId, docCtx(), idx, list.length, slidePhotos, selectedTemplate)}</div>
     <div class="deck-fs-bar">
       <button type="button" data-act="sld-prev">← Sebelumnya</button>
       <span>Slide ${idx + 1} / ${list.length}</span>
@@ -1353,6 +1369,13 @@ root.addEventListener('click', e => {
   if (a === 'dl-docx') return run(downloadDocx, false, 'Menyusun Word (.docx)...');
   if (a === 'dl-pptx') return run(downloadPptx, false, 'Menyusun PowerPoint Morph (.pptx)...');
   if (a === 'toggle-studio') { studioOpen = !studioOpen; return render(); }
+  if (a === 'tpl-pick') {
+    selectedTemplate = id;
+    try { localStorage.setItem('sipbd_ppt_tpl', id); } catch {}
+    updateStudioDom();
+    const nm = (PPT_TEMPLATES.find(t => t.id === id) || {}).name || id;
+    return toast('Template aktif: ' + nm);
+  }
   if (a === 'sld-all') { selectedSlides = new Set(SLIDE_DEFS.map(s => s.id)); return updateStudioDom(); }
   if (a === 'sld-min') { selectedSlides = new Set(SLIDE_DEFS.filter(s => s.ringkas || s.locked).map(s => s.id)); return updateStudioDom(); }
   if (a === 'sld-pick') { activeSlideId = id; if (!selectedSlides.has(id)) selectedSlides.add(id); return updateStudioDom(); }

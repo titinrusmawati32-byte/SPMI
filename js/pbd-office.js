@@ -74,7 +74,62 @@ function summarize(ctx) {
 }
 
 /* =====================================================================
- * DAFTAR SLIDE PRESENTASI PBD (12 SLIDE — INTERLOCK COBALT + MORPH)
+ * KATALOG TEMPLATE PRESENTASI PBD (6 TEMPLATE SIAP PILIH + MORPH)
+ * ===================================================================== */
+export const PPT_TEMPLATES = [
+  {
+    id: 'cobalt', name: 'Interlock Cobalt', tag: 'Default • Modern',
+    desc: 'Kanvas putih bersih, bentuk kobalt mengait, rel progres kanan & orb koral',
+    bg: 'FFFFFF', pri: '3D4FE8', sec: '5665F5', acc: 'E6484D',
+    onPri: 'FFFFFF', onSec: 'FFFFFF', onAcc: 'FFFFFF', subOnPri: 'DCE3FF',
+    soft: 'F1F2F7', barTrk: 'DFE4F7', ink: '1C2138', mut: '6F748E', titleCol: '3D4FE8',
+    swatch: ['#3D4FE8', '#5665F5', '#E6484D']
+  },
+  {
+    id: 'magenta', name: 'Royal Tech Pop', tag: 'Enerjik • Tab',
+    desc: 'Tab folder ala laporan tahunan, biru royal, kartu magenta & grafik dual-warna',
+    bg: 'FFFFFF', pri: '2D4DE6', sec: 'ED5BA9', acc: 'EC4899',
+    onPri: 'FFFFFF', onSec: 'FFFFFF', onAcc: 'FFFFFF', subOnPri: 'E0E6FF',
+    soft: 'FDF2F8', barTrk: 'FBCFE8', ink: '1E2448', mut: '646C8C', titleCol: '2D4DE6',
+    swatch: ['#2D4DE6', '#ED5BA9', '#FCE7F3']
+  },
+  {
+    id: 'lime', name: 'Problem Solving', tag: 'Kontras • Tegas',
+    desc: 'Aksen lime elektrik, blok hitam-zaitun kontras tinggi & nomor langkah 01–04',
+    bg: 'FFFFFF', pri: 'B8F227', sec: '16191D', acc: '4B6319',
+    onPri: '16191D', onSec: 'FFFFFF', onAcc: 'FFFFFF', subOnPri: '364415',
+    soft: 'F3F4F6', barTrk: 'E5E7EB', ink: '16191D', mut: '525866', titleCol: '3D5312',
+    swatch: ['#B8F227', '#4B6319', '#16191D']
+  },
+  {
+    id: 'emerald', name: 'Emerald Dinas', tag: 'Formal • Geometris',
+    desc: 'Hijau hutan formal, pita header dinas, sudut geometris & timeline progres',
+    bg: 'FFFFFF', pri: '1B5E3A', sec: '76B947', acc: '2E7D4F',
+    onPri: 'FFFFFF', onSec: '0F2D1C', onAcc: 'FFFFFF', subOnPri: 'D7EFE0',
+    soft: 'EBF5EE', barTrk: 'D4EAD9', ink: '132A1C', mut: '4F6B59', titleCol: '1B5E3A',
+    swatch: ['#1B5E3A', '#76B947', '#EBF5EE']
+  },
+  {
+    id: 'sunny', name: 'Denim Sunny', tag: 'Ceria • Sekolah Dasar',
+    desc: 'Biru denim & kuning hangat khas SD, kartu ala buku catatan & selotip ceria',
+    bg: 'FFFDF2', pri: '2E5C9A', sec: 'F8DC48', acc: 'F59E0B',
+    onPri: 'FFFFFF', onSec: '143A6B', onAcc: '143A6B', subOnPri: 'DDE8F8',
+    soft: 'FFF5C0', barTrk: 'EAE2B7', ink: '143A6B', mut: '5B6B82', titleCol: '1E4680',
+    swatch: ['#F8DC48', '#2E5C9A', '#FFF5C0']
+  },
+  {
+    id: 'sage', name: 'Scrapbook Sage', tag: 'Pastel • Hangat',
+    desc: 'Kertas krem lembut, hijau sage pastel, selotip diagonal & kartu spiral',
+    bg: 'FBF9EE', pri: 'A9D582', sec: '2E5118', acc: 'F299B0',
+    onPri: '233F12', onSec: 'FFFFFF', onAcc: '233F12', subOnPri: '365A1E',
+    soft: 'EDF6E2', barTrk: 'DCEAC8', ink: '233F12', mut: '5C704D', titleCol: '2E5118',
+    swatch: ['#A9D582', '#2E5118', '#F299B0']
+  }
+];
+const getTpl = id => PPT_TEMPLATES.find(t => t.id === id) || PPT_TEMPLATES[0];
+
+/* =====================================================================
+ * DAFTAR SLIDE PRESENTASI PBD (12 SLIDE — INTERLOCK + MORPH)
  * ===================================================================== */
 export const SLIDE_DEFS = [
   { id: 'cover', title: '1. Cover Interlock', sub: 'Judul PBD, sekolah & foto utama', locked: true, ringkas: true },
@@ -431,7 +486,8 @@ function pptTimingXml(spids) {
   return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>${items}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>`;
 }
 
-export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
+export async function buildPptx(ctx, selectedIds, slidePhotos = {}, templateId = 'cobalt') {
+  const T = getTpl(templateId);
   const m = summarize(ctx);
   const ids = (selectedIds && selectedIds.length ? selectedIds : SLIDE_DEFS.map(s => s.id)).filter(id => SLIDE_DEFS.some(s => s.id === id));
   const slideEntries = [];
@@ -442,7 +498,11 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
   const ctOverrides = [];
   let mediaSeq = 1;
 
-  const cobalt = '3D4FE8', cobalt2 = '5665F5', coral = 'E6484D', soft = 'F1F2F7', ink = '1C2138', mut = '6F748E', white = 'FFFFFF';
+  const cobalt = T.pri, cobalt2 = T.sec, coral = T.acc, soft = T.soft, ink = T.ink, mut = T.mut, white = 'FFFFFF';
+  const hasGrad = ['cobalt', 'magenta', 'emerald'].includes(T.id);
+  const priGrad = hasGrad ? [T.pri, T.sec] : null;
+  const subOnAlt = (bgHex) => bgHex === T.pri ? T.subOnPri : bgHex === T.sec ? (T.onSec === white ? 'E2E8F0' : T.ink) : mut;
+  const textOnAlt = (bgHex) => bgHex === T.pri ? T.onPri : bgHex === T.sec ? T.onSec : T.ink;
 
   const makeSlide = (slideIdx, totalSlides, slideId) => {
     const shapes = [];
@@ -483,13 +543,13 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
     const addTable = (name, x, y, w, h, head, rows, pcts, sz = 9.5) => {
       const cols = pcts.map(p => px(w * p / 100));
       const rowH = px(Math.max(24, Math.min(48, h / (rows.length + 1))));
-      const mkCell = (t, isH, algn = 'l') => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="${algn}"/><a:r><a:rPr lang="id-ID" sz="${pt(sz)}" b="${isH ? 1 : 0}"><a:solidFill><a:srgbClr val="${isH ? white : ink}"/></a:solidFill><a:latin typeface="Calibri"/></a:rPr><a:t>${xEsc(t)}</a:t></a:r></a:p></a:txBody><a:tcPr marL="63500" marR="63500" marT="38100" marB="38100" anchor="ctr"><a:lnL w="6350"><a:solidFill><a:srgbClr val="E3E7F5"/></a:solidFill></a:lnL><a:lnR w="6350"><a:solidFill><a:srgbClr val="E3E7F5"/></a:solidFill></a:lnR><a:lnT w="6350"><a:solidFill><a:srgbClr val="E3E7F5"/></a:solidFill></a:lnT><a:lnB w="6350"><a:solidFill><a:srgbClr val="E3E7F5"/></a:solidFill></a:lnB><a:solidFill><a:srgbClr val="${isH ? cobalt : white}"/></a:solidFill></a:tcPr></a:tc>`;
+      const mkCell = (t, isH, algn = 'l') => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="${algn}"/><a:r><a:rPr lang="id-ID" sz="${pt(sz)}" b="${isH ? 1 : 0}"><a:solidFill><a:srgbClr val="${isH ? T.onPri : ink}"/></a:solidFill><a:latin typeface="Calibri"/></a:rPr><a:t>${xEsc(t)}</a:t></a:r></a:p></a:txBody><a:tcPr marL="63500" marR="63500" marT="38100" marB="38100" anchor="ctr"><a:lnL w="6350"><a:solidFill><a:srgbClr val="E3E7F5"/></a:solidFill></a:lnL><a:lnR w="6350"><a:solidFill><a:srgbClr val="E3E7F5"/></a:solidFill></a:lnR><a:lnT w="6350"><a:solidFill><a:srgbClr val="E3E7F5"/></a:solidFill></a:lnT><a:lnB w="6350"><a:solidFill><a:srgbClr val="E3E7F5"/></a:solidFill></a:lnB><a:solidFill><a:srgbClr val="${isH ? cobalt : white}"/></a:solidFill></a:tcPr></a:tc>`;
       const hXml = `<a:tr h="${rowH}">${head.map(c => mkCell(c, 1, 'ctr')).join('')}</a:tr>`;
       const bXml = rows.map(r => `<a:tr h="${rowH}">${r.map(c => typeof c === 'object' ? mkCell(c.v, 0, c.a || 'l') : mkCell(c, 0, 'l')).join('')}</a:tr>`).join('');
       shapes.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${sid++}" name="${xEsc(name)}"/><p:cNvGraphicFramePr><a:graphicLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${px(x)}" y="${px(y)}"/><a:ext cx="${px(w)}" cy="${px(h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid>${cols.map(cw => `<a:gridCol w="${cw}"/>`).join('')}</a:tblGrid>${hXml}${bXml}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
     };
 
-    // Signature right progress rail (!! prefixed for Morph animation!)
+    // Rel progres vertikal kanan (shared !!* shapes untuk Morph)
     const pct = totalSlides <= 1 ? 1 : slideIdx / (totalSlides - 1);
     const isCover = slideId === 'cover';
     const isLast = slideIdx === totalSlides - 1 && !isCover;
@@ -497,27 +557,34 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
     const pillH = isCover ? 40 : isLast ? 40 : 120;
     const pillY = isCover ? 34 : isLast ? 644 : Math.round(34 + pct * (644 - 120));
     if (isLast) addRect('!!rail-line', 1229, 44, 12, 606, cobalt, { geom: 'roundRect', r: 50000 });
-    addRect('!!rail-fill', 1222, pillY, 26, pillH, cobalt, { geom: 'roundRect', r: 50000, grad: [cobalt2, cobalt], text: isLast ? '✓' : '↓', sz: 14, b: 1, algn: 'ctr' });
-    addText('!!brand', isCover ? 64 : 1218, isCover ? 592 : 668, isCover ? 340 : 34, isCover ? 34 : 24, isCover ? 'SIPBD Ambulu' : `${slideIdx + 1}/${totalSlides}`, { color: isCover ? cobalt : mut, sz: isCover ? 18 : 8.5, b: 1, algn: isCover ? 'l' : 'ctr' });
+    addRect('!!rail-fill', 1222, pillY, 26, pillH, cobalt, { geom: 'roundRect', r: 50000, grad: priGrad, text: isLast ? '✓' : '↓', color: T.onPri, sz: 14, b: 1, algn: 'ctr' });
+    addText('!!brand', isCover ? 64 : 1218, isCover ? 592 : 668, isCover ? 340 : 34, isCover ? 34 : 24, isCover ? 'SIPBD Ambulu' : `${slideIdx + 1}/${totalSlides}`, { color: isCover ? T.titleCol : mut, sz: isCover ? 18 : 8.5, b: 1, algn: isCover ? 'l' : 'ctr' });
 
-    // Shared Morph coral orbs (move smoothly between slides!)
+    // Aksen Morph unik per template (orbs / dots / parallelograms / tape strips)
     const orbPos = [
       [[180, -24, 58], [620, 682, 62]],
       [[380, -28, 52], [1160, 678, 56]],
       [[940, -26, 54], [60, 680, 50]],
       [[240, 682, 54], [1080, -28, 52]]
     ][slideIdx % 4];
-    addRect('!!orb-1', orbPos[0][0], orbPos[0][1], orbPos[0][2], orbPos[0][2], coral, { geom: 'ellipse' });
-    addRect('!!orb-2', orbPos[1][0], orbPos[1][1], orbPos[1][2], orbPos[1][2], coral, { geom: 'ellipse' });
+    const orbGeom = T.id === 'emerald' ? 'parallelogram' : T.id === 'sage' ? 'rect' : 'ellipse';
+    const orbRot = T.id === 'sage' ? -28 : 0;
+    addRect('!!orb-1', orbPos[0][0], orbPos[0][1], T.id === 'sage' ? 74 : orbPos[0][2], T.id === 'sage' ? 24 : orbPos[0][2], T.id === 'sage' ? T.acc : coral, { geom: orbGeom, rot: orbRot });
+    addRect('!!orb-2', orbPos[1][0], orbPos[1][1], T.id === 'sage' ? 74 : orbPos[1][2], T.id === 'sage' ? 24 : orbPos[1][2], coral, { geom: orbGeom, rot: orbRot ? 24 : 0 });
 
     const header = (title, sub) => {
-      addText('!!slide-title', 48, 30, 1130, 44, title, { color: cobalt, sz: 26, b: 1 });
-      if (sub) addText('slide-sub', 48, 76, 1130, 32, sub, { color: mut, sz: 12.5 });
+      if (T.id === 'emerald') {
+        addRect('em-ribbon', 48, 22, 1138, 56, cobalt, { geom: 'roundRect', r: 8000 });
+        addText('!!slide-title', 68, 30, 1080, 40, title, { color: T.onPri, sz: 24, b: 1 });
+        if (sub) addText('slide-sub', 48, 84, 1130, 28, sub, { color: mut, sz: 12 });
+      } else {
+        addText('!!slide-title', 48, 28, 1130, 44, title, { color: T.titleCol, sz: 26, b: 1 });
+        if (sub) addText('slide-sub', 48, 74, 1130, 30, sub, { color: mut, sz: 12.5 });
+      }
     };
 
-    // Continuous Morph shape (!!hero-bg exists on EVERY slide so Morph glides smoothly across all 12 slides!)
     const heroMap = {
-      cover: [34, 28, 1164, 664, 6500],
+      cover: T.id === 'emerald' ? [34, 28, 630, 664, 5000] : [34, 28, 1164, 664, 6500],
       profil_kpi: [48, 126, 250, 155, 14000],
       highlight6: [48, 108, 180, 7, 50000],
       chart_rapor: [48, 108, 420, 7, 50000],
@@ -531,34 +598,59 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       penutup: [48, 168, 1138, 430, 10000]
     };
     const hm = heroMap[slideId] || [48, 108, 300, 7, 50000];
-    addRect('!!hero-bg', hm[0], hm[1], hm[2], hm[3], cobalt, { geom: 'roundRect', r: hm[4], grad: [cobalt, cobalt2], ang: 5400000 });
+    addRect('!!hero-bg', hm[0], hm[1], hm[2], hm[3], cobalt, { geom: T.id === 'emerald' && isCover ? 'rect' : 'roundRect', r: hm[4], grad: priGrad, ang: 5400000 });
+
+    // Helper lubang spiral buku catatan (Sunny / Sage)
+    const addBinderDots = (bx, by, bw, colHex) => {
+      if (T.id !== 'sunny' && T.id !== 'sage') return;
+      for (let k = 0; k < 5; k++) addRect(`bd-${sid}-${k}`, bx + 28 + k * Math.floor((bw - 56) / 4), by, 12, 12, colHex, { geom: 'ellipse' });
+    };
 
     // ===== ISI PER SLIDE =====
     if (slideId === 'cover') {
-      addRect('cover-notch-tr', 580, 28, 618, 440, white, { geom: 'roundRect', r: 8000 });
-      addPhoto('photo-cover', slidePhotos.cover, 602, 46, 578, 404, 'Foto Utama Sekolah / Kegiatan');
-      addRect('cover-notch-bl', 34, 506, 420, 186, white, { geom: 'roundRect', r: 9000 });
-      addRect('cover-pill', 72, 82, 160, 32, '5C6CF7', { geom: 'roundRect', r: 50000, text: m.TA, sz: 12, b: 1, algn: 'ctr' });
-      addText('cover-title', 72, 134, 480, 175, 'Laporan Perencanaan Berbasis Data', { color: white, sz: 36, b: 1 });
-      addText('cover-sub', 72, 316, 470, 56, `Rapor Pendidikan ${ctx.rapor?.tahun || ''} • RKJM • RKT • ARKAS`, { color: 'E0E6FF', sz: 15, b: 1 });
-      addText('cover-school', 72, 536, 360, 56, m.s.nama || 'SATUAN PENDIDIKAN', { color: ink, sz: 20, b: 1 });
-      addText('cover-meta', 72, 628, 360, 34, `NPSN ${m.s.npsn || '-'}  •  Kec. Ambulu, Jember`, { color: mut, sz: 11.5 });
-      addText('cover-verif', 602, 488, 560, 44, `Status Verifikasi Kecamatan: ${m.vStatus}`, { color: white, sz: 15, b: 1 });
-      addText('cover-periode', 602, 536, 560, 34, `Periode RKJM ${m.periode}  •  ${m.rkts.length} Kegiatan RKT`, { color: 'DCE3FF', sz: 12.5 });
+      if (T.id === 'magenta') {
+        addRect('mg-tab1', 54, 8, 250, 34, cobalt, { geom: 'roundRect', r: 22000, text: (m.s.nama || 'SEKOLAH').slice(0, 24), color: white, sz: 10, b: 1, algn: 'ctr' });
+        addRect('mg-tab2', 314, 8, 200, 34, cobalt2, { geom: 'roundRect', r: 22000, text: 'PERENCANAAN PBD', color: white, sz: 10, b: 1, algn: 'ctr' });
+        addRect('mg-tab3', 524, 8, 160, 34, 'FBCFE8', { geom: 'roundRect', r: 22000, text: m.TA, color: ink, sz: 10, b: 1, algn: 'ctr' });
+      }
+      if (T.id === 'emerald') {
+        addRect('em-diag', 610, 28, 110, 664, cobalt2, { geom: 'parallelogram' });
+        addPhoto('photo-cover', slidePhotos.cover, 700, 56, 488, 520, 'Foto Utama Sekolah / Kegiatan');
+        addRect('em-bot', 700, 594, 488, 70, cobalt2, { geom: 'roundRect', r: 8000, text: `${m.s.nama || 'SATUAN PENDIDIKAN'}  •  NPSN ${m.s.npsn || '-'}`, color: T.onSec, sz: 13, b: 1, algn: 'ctr' });
+      } else {
+        addRect('cover-notch-tr', 580, 28, 618, 440, T.bg, { geom: 'roundRect', r: 8000 });
+        addPhoto('photo-cover', slidePhotos.cover, 602, 46, 578, 404, 'Foto Utama Sekolah / Kegiatan');
+        if (T.id === 'sage' || T.id === 'sunny') addRect('cov-tape', 1120, 36, 70, 22, T.id === 'sunny' ? T.sec : T.acc, { geom: 'rect', rot: 28 });
+        addRect('cover-notch-bl', 34, 506, 420, 186, T.bg, { geom: 'roundRect', r: 9000 });
+        addBinderDots(48, 514, 380, T.sec);
+      }
+      addRect('cover-pill', 72, 82, 160, 32, T.id === 'lime' ? T.sec : T.sec, { geom: 'roundRect', r: 50000, text: m.TA, color: T.onSec, sz: 12, b: 1, algn: 'ctr' });
+      addText('cover-title', 72, 134, 480, 175, 'Laporan Perencanaan Berbasis Data', { color: T.onPri, sz: 36, b: 1 });
+      addText('cover-sub', 72, 316, 470, 56, `Rapor Pendidikan ${ctx.rapor?.tahun || ''} • RKJM • RKT • ARKAS`, { color: T.subOnPri, sz: 15, b: 1 });
+      if (T.id !== 'emerald') {
+        addText('cover-school', 72, 536, 360, 56, m.s.nama || 'SATUAN PENDIDIKAN', { color: ink, sz: 20, b: 1 });
+        addText('cover-meta', 72, 628, 360, 34, `NPSN ${m.s.npsn || '-'}  •  Kec. Ambulu, Jember`, { color: mut, sz: 11.5 });
+      }
+      if (T.id === 'lime') {
+        addRect('lm-foot', 470, 594, 710, 62, T.sec, { geom: 'roundRect', r: 50000, text: `Status: ${m.vStatus}  •  RKJM ${m.periode}  •  ${m.rkts.length} Kegiatan RKT`, color: white, sz: 12.5, b: 1, algn: 'ctr' });
+      } else if (T.id !== 'emerald') {
+        addText('cover-verif', 602, 488, 560, 44, `Status Verifikasi Kecamatan: ${m.vStatus}`, { color: T.onPri, sz: 15, b: 1 });
+        addText('cover-periode', 602, 536, 560, 34, `Periode RKJM ${m.periode}  •  ${m.rkts.length} Kegiatan RKT`, { color: T.subOnPri, sz: 12.5 });
+      }
     } else if (slideId === 'profil_kpi') {
       header('Angka Kunci Sekolah', `${m.s.nama || ''} • Tahun Ajaran ${m.TA} • Periode RKJM ${m.periode}`);
       const tiles = [
-        [48, 126, 250, 155, cobalt, white, m.scored.length ? fmt(Math.round(m.avg * 10) / 10) : '-', 'Rata-rata Skor Indikator Utama'],
-        [318, 126, 250, 155, white, cobalt, `${m.rkts.length}`, `${m.rktBenahi.length} Benahi • ${m.rktRutin.length} Rutin`, true],
+        [48, 126, 250, 155, cobalt, T.onPri, m.scored.length ? fmt(Math.round(m.avg * 10) / 10) : '-', 'Rata-rata Skor Indikator Utama'],
+        [318, 126, 250, 155, white, T.titleCol, `${m.rkts.length}`, `${m.rktBenahi.length} Benahi • ${m.rktRutin.length} Rutin`, true],
         [48, 304, 250, 155, white, ink, rp(m.totalArkas), 'Total Rencana Anggaran ARKAS', true],
-        [318, 304, 250, 155, cobalt, white, `${m.nOk}/${m.nYa}`, 'Kegiatan Berbiaya Teranggarkan'],
-        [48, 482, 250, 155, cobalt2, white, m.pagu ? rp(m.pagu) : '-', 'Pagu BOS Setahun'],
+        [318, 304, 250, 155, cobalt2, T.onSec, `${m.nOk}/${m.nYa}`, 'Kegiatan Berbiaya Teranggarkan'],
+        [48, 482, 250, 155, cobalt, T.onPri, m.pagu ? rp(m.pagu) : '-', 'Pagu BOS Setahun'],
         [318, 482, 250, 155, soft, ink, m.vStatus, 'Status Verifikasi Kecamatan', true]
       ];
       tiles.forEach(([x, y, w, h, bg, col, big, cap, border], ti) => {
         addRect(`kpi-${ti}`, x, y, w, h, bg, { geom: 'roundRect', r: 14000, stroke: border ? 'E0E4F8' : null, sw: 1 });
         addText(`kpi-v-${ti}`, x + 18, y + 32, w - 36, 56, big, { color: col, sz: big.length > 12 ? 19 : 34, b: 1 });
-        addText(`kpi-l-${ti}`, x + 18, y + 96, w - 36, 40, cap, { color: bg === white || bg === soft ? mut : 'E0E6FF', sz: 11.5 });
+        addText(`kpi-l-${ti}`, x + 18, y + 96, w - 36, 40, cap, { color: subOnAlt(bg), sz: 11.5 });
       });
       addPhoto('photo-profil', slidePhotos.profil_kpi, 608, 126, 578, 511, 'Foto Profil / Lingkungan Sekolah');
     } else if (slideId === 'highlight6') {
@@ -567,12 +659,13 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       list.forEach((ind, i) => {
         const col = i % 3, row = Math.floor(i / 3);
         const x = 48 + col * 388, y = 128 + row * 252, w = 362, h = 228;
-        const isBlue = i % 2 === 0;
-        addRect(`hl-${i}`, x, y, w, h, isBlue ? cobalt : soft, { geom: 'roundRect', r: 12000, grad: isBlue ? [cobalt, cobalt2] : null });
-        addText(`hl-k-${i}`, x + 22, y + 18, 120, 28, ind.kode, { color: isBlue ? 'DCE3FF' : cobalt, sz: 13, b: 1 });
-        addText(`hl-s-${i}`, x + 22, y + 52, w - 44, 62, String(ind.skor || '-'), { color: isBlue ? white : ink, sz: 38, b: 1 });
-        addText(`hl-n-${i}`, x + 22, y + 124, w - 44, 52, ind.nama, { color: isBlue ? white : ink, sz: 13.5, b: 1 });
-        addText(`hl-c-${i}`, x + 22, y + 182, w - 44, 28, `${short(ind.capaian)}  •  Lalu: ${ind.skor_lalu || '-'}`, { color: isBlue ? 'E0E6FF' : mut, sz: 11 });
+        const cardBg = i % 2 === 0 ? cobalt : soft;
+        addRect(`hl-${i}`, x, y, w, h, cardBg, { geom: 'roundRect', r: 12000, grad: i % 2 === 0 ? priGrad : null });
+        addBinderDots(x, y + 6, w, i % 2 === 0 ? T.onPri : T.titleCol);
+        addText(`hl-k-${i}`, x + 22, y + 22, 120, 28, ind.kode, { color: i % 2 === 0 ? T.subOnPri : T.titleCol, sz: 13, b: 1 });
+        addText(`hl-s-${i}`, x + 22, y + 54, w - 44, 62, String(ind.skor || '-'), { color: textOnAlt(cardBg), sz: 38, b: 1 });
+        addText(`hl-n-${i}`, x + 22, y + 124, w - 44, 52, ind.nama, { color: textOnAlt(cardBg), sz: 13.5, b: 1 });
+        addText(`hl-c-${i}`, x + 22, y + 182, w - 44, 28, `${short(ind.capaian)}  •  Lalu: ${ind.skor_lalu || '-'}`, { color: subOnAlt(cardBg), sz: 11 });
       });
     } else if (slideId === 'chart_rapor') {
       header('Grafik Capaian Rapor Pendidikan', `Perbandingan Skor ${ctx.rapor?.tahun || ''} terhadap Tahun Sebelumnya`);
@@ -583,11 +676,12 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
         show.forEach((ind, i) => {
           const val = Math.max(0, Math.min(100, scoreNum(ind.skor) || 0));
           const x = 96 + i * (bw + gap), maxH = 340, h = Math.max(18, Math.round(val / 100 * maxH));
-          addRect(`bar-bg-${i}`, x, 196, bw, maxH, 'DFE4F7', { geom: 'roundRect', r: 50000 });
+          addRect(`bar-bg-${i}`, x, 196, bw, maxH, T.barTrk, { geom: 'roundRect', r: 50000 });
           const isBad = /^(Kurang|Di bawah|Jauh)/i.test(ind.capaian);
-          addRect(`bar-v-${i}`, x, 196 + maxH - h, bw, h, isBad ? coral : cobalt, { geom: 'roundRect', r: 50000, grad: isBad ? ['F06266', coral] : [cobalt2, cobalt] });
+          const barCol = isBad ? coral : (i % 2 ? cobalt2 : cobalt);
+          addRect(`bar-v-${i}`, x, 196 + maxH - h, bw, h, barCol, { geom: 'roundRect', r: 50000 });
           addText(`bar-t-${i}`, x - 12, 166, bw + 24, 26, fmt(val), { color: ink, sz: 12, b: 1, algn: 'ctr' });
-          addText(`bar-k-${i}`, x - 10, 548, bw + 20, 26, ind.kode, { color: cobalt, sz: 12, b: 1, algn: 'ctr' });
+          addText(`bar-k-${i}`, x - 10, 548, bw + 20, 26, ind.kode, { color: T.titleCol, sz: 12, b: 1, algn: 'ctr' });
           addText(`bar-n-${i}`, x - 18, 574, bw + 36, 48, ind.nama.slice(0, 26), { color: mut, sz: 9, algn: 'ctr' });
         });
       }
@@ -596,23 +690,25 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       const pillars = m.rkts.slice(0, 4);
       [0, 1, 2, 3].forEach(i => {
         const x = 48 + i * 290, w = 266, r = pillars[i];
-        const label = r ? `${r.jenis || 'Benahi'} • ${SNP_SHORT[r.snp] || 'SNP'}` : `Pilar ${i + 1}`;
-        addRect(`pil-pill-${i}`, x + 12, 128, w - 24, 34, i === 0 ? white : 'E8ECFF', { geom: 'roundRect', r: 50000, text: label, color: i === 0 ? cobalt : ink, sz: 10.5, b: 1, algn: 'ctr' });
+        const label = r ? `${T.id === 'lime' ? `0${i + 1} • ` : ''}${r.jenis || 'Benahi'} • ${SNP_SHORT[r.snp] || 'SNP'}` : `0${i + 1} • Pilar ${i + 1}`;
+        addRect(`pil-pill-${i}`, x + 12, 128, w - 24, 34, i === 0 ? white : T.barTrk, { geom: 'roundRect', r: 50000, text: label, color: i === 0 ? T.titleCol : ink, sz: 10.5, b: 1, algn: 'ctr' });
         addPhoto(`photo-pilar-${i}`, slidePhotos[`pilar_${i}`] || (i === 0 ? slidePhotos.pilar_rkt : ''), x, 190, w, 260, `Foto Pilar ${i + 1}`);
-        addRect(`pil-box-${i}`, x, 464, w, 178, i % 2 === 0 ? cobalt : soft, { geom: 'roundRect', r: 10000 });
-        addText(`pil-t-${i}`, x + 16, 480, w - 32, 90, r ? r.kegiatan : 'Tambahkan kegiatan di menu RKT', { color: i % 2 === 0 ? white : ink, sz: 12.5, b: 1 });
-        addText(`pil-m-${i}`, x + 16, 582, w - 32, 42, r ? `PIC: ${r.pic || '-'}  •  ${jadwalText(r.jadwal_bulan) || r.waktu || '-'}` : '-', { color: i % 2 === 0 ? 'DCE3FF' : mut, sz: 10 });
+        const pBg = i % 2 === 0 ? cobalt : soft;
+        addRect(`pil-box-${i}`, x, 464, w, 178, pBg, { geom: 'roundRect', r: 10000 });
+        addText(`pil-t-${i}`, x + 16, 480, w - 32, 90, r ? r.kegiatan : 'Tambahkan kegiatan di menu RKT', { color: textOnAlt(pBg), sz: 12.5, b: 1 });
+        addText(`pil-m-${i}`, x + 16, 582, w - 32, 42, r ? `PIC: ${r.pic || '-'}  •  ${jadwalText(r.jadwal_bulan) || r.waktu || '-'}` : '-', { color: subOnAlt(pBg), sz: 10 });
       });
     } else if (slideId === 'akar_benahi') {
       header('Matriks Akar Masalah & Program Benahi', 'Prioritas perbaikan utama dari Rapor Pendidikan');
       const items = m.benahis.slice(0, 4);
       const pos = [[48, 130, true], [628, 130, false], [48, 396, false], [628, 396, true]];
       pos.forEach(([x, y, blue], i) => {
-        const b = items[i];
-        addRect(`ak-${i}`, x, y, 558, 244, blue ? cobalt : soft, { geom: 'roundRect', r: 12000, grad: blue ? [cobalt, cobalt2] : null });
-        addText(`ak-k-${i}`, x + 26, y + 22, 480, 30, b ? b.identifikasi : `Prioritas ${i + 1}`, { color: blue ? 'DCE3FF' : cobalt, sz: 13.5, b: 1 });
-        addText(`ak-p-${i}`, x + 26, y + 60, 506, 92, b ? b.program : 'Isi tabel Benahi untuk menampilkan otomatis.', { color: blue ? white : ink, sz: 15, b: 1 });
-        addText(`ak-a-${i}`, x + 26, y + 160, 506, 62, b ? `Akar: ${b.akar}` : '-', { color: blue ? 'E0E6FF' : mut, sz: 11.5 });
+        const b = items[i], cBg = blue ? cobalt : soft;
+        addRect(`ak-${i}`, x, y, 558, 244, cBg, { geom: 'roundRect', r: 12000, grad: blue ? priGrad : null });
+        addBinderDots(x, y + 6, 558, blue ? T.onPri : T.titleCol);
+        addText(`ak-k-${i}`, x + 26, y + 24, 480, 30, b ? b.identifikasi : `Prioritas ${i + 1}`, { color: blue ? T.subOnPri : T.titleCol, sz: 13.5, b: 1 });
+        addText(`ak-p-${i}`, x + 26, y + 62, 506, 92, b ? b.program : 'Isi tabel Benahi untuk menampilkan otomatis.', { color: textOnAlt(cBg), sz: 15, b: 1 });
+        addText(`ak-a-${i}`, x + 26, y + 162, 506, 62, b ? `Akar: ${b.akar}` : '-', { color: subOnAlt(cBg), sz: 11.5 });
       });
     } else if (slideId === 'rkjm') {
       header('Proyeksi RKJM 4 Tahun', `Periode ${m.periode} • Target kenaikan skor indikator prioritas`);
@@ -648,29 +744,29 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}) {
       m.byBulan.forEach((x, i) => {
         const bw = 54, gap = 28, px0 = 88 + i * (bw + gap), maxH = 330;
         const h = x.sum > 0 ? Math.max(18, Math.round(x.sum / maxS * maxH)) : 10;
-        addRect(`b-bg-${i}`, px0, 206, bw, maxH, 'DFE4F7', { geom: 'roundRect', r: 50000 });
+        addRect(`b-bg-${i}`, px0, 206, bw, maxH, T.barTrk, { geom: 'roundRect', r: 50000 });
         if (x.sum > 0) addRect(`b-v-${i}`, px0, 206 + maxH - h, bw, h, i % 2 === 0 ? cobalt : cobalt2, { geom: 'roundRect', r: 50000 });
         addText(`b-l-${i}`, px0 - 16, 174, bw + 32, 24, x.sum > 0 ? `${Math.round(x.sum / 100000) / 10}jt` : '-', { color: ink, sz: 9.5, b: 1, algn: 'ctr' });
         addText(`b-m-${i}`, px0 - 6, 548, bw + 12, 24, x.short, { color: mut, sz: 11, b: 1, algn: 'ctr' });
       });
     } else if (slideId === 'monev') {
       header('Monitoring, Evaluasi & Verifikasi', `Status Kecamatan Ambulu: ${m.vStatus}`);
-      addText('mv-st-l', 82, 166, 470, 30, 'STATUS VERIFIKASI KECAMATAN', { color: 'DCE3FF', sz: 12, b: 1 });
-      addText('mv-st', 82, 206, 470, 62, m.vStatus.toUpperCase(), { color: white, sz: 34, b: 1 });
-      addText('mv-cat', 82, 290, 470, 180, ctx.verifLatest?.catatan || 'Dokumen PBD siap diverifikasi atau dilaksanakan sesuai jadwal tahun ajaran.', { color: 'F0F3FF', sz: 14 });
-      addText('mv-by', 82, 520, 470, 60, `Pemeriksa: ${ctx.verifLatest?.reviewer_nama || m.dk.pengawas || 'Admin Kecamatan Ambulu'}`, { color: 'DCE3FF', sz: 12 });
+      addText('mv-st-l', 82, 166, 470, 30, 'STATUS VERIFIKASI KECAMATAN', { color: T.subOnPri, sz: 12, b: 1 });
+      addText('mv-st', 82, 206, 470, 62, m.vStatus.toUpperCase(), { color: T.onPri, sz: 34, b: 1 });
+      addText('mv-cat', 82, 290, 470, 180, ctx.verifLatest?.catatan || 'Dokumen PBD siap diverifikasi atau dilaksanakan sesuai jadwal tahun ajaran.', { color: T.onPri, sz: 14 });
+      addText('mv-by', 82, 520, 470, 60, `Pemeriksa: ${ctx.verifLatest?.reviewer_nama || m.dk.pengawas || 'Admin Kecamatan Ambulu'}`, { color: T.subOnPri, sz: 12 });
       addPhoto('photo-monev', slidePhotos.monev, 616, 130, 570, 500, 'Foto Rapat / Monitoring Sekolah');
     } else if (slideId === 'penutup') {
-      addText('cl-top', 48, 72, 760, 44, m.s.nama || 'SATUAN PENDIDIKAN', { color: cobalt, sz: 24, b: 1 });
-      addText('cl-title', 96, 236, 760, 160, 'Terima Kasih\n& Komitmen Bersama', { color: white, sz: 42, b: 1 });
-      addText('cl-sub', 96, 412, 760, 74, `Mari wujudkan peningkatan mutu layanan pendidikan berbasis data\n${m.s.nama || ''} • Tahun Ajaran ${m.TA}`, { color: 'E0E6FF', sz: 15 });
-      addRect('cl-seal', 908, 286, 178, 178, coral, { geom: 'roundRect', r: 22000, rot: -10, text: '✓', color: white, sz: 72, b: 1, algn: 'ctr' });
-      addText('cl-foot', 96, 524, 760, 34, `Kepala Sekolah: ${m.s.kepala || '-'}  •  NIP. ${m.s.nip_kepala || '-'}`, { color: white, sz: 12, b: 1 });
+      addText('cl-top', 48, 72, 760, 44, m.s.nama || 'SATUAN PENDIDIKAN', { color: T.titleCol, sz: 24, b: 1 });
+      addText('cl-title', 96, 236, 760, 160, 'Terima Kasih\n& Komitmen Bersama', { color: T.onPri, sz: 42, b: 1 });
+      addText('cl-sub', 96, 412, 760, 74, `Mari wujudkan peningkatan mutu layanan pendidikan berbasis data\n${m.s.nama || ''} • Tahun Ajaran ${m.TA}`, { color: T.subOnPri, sz: 15 });
+      addRect('cl-seal', 908, 286, 178, 178, coral, { geom: 'roundRect', r: 22000, rot: -10, text: '✓', color: T.onAcc, sz: 72, b: 1, algn: 'ctr' });
+      addText('cl-foot', 96, 524, 760, 34, `Kepala Sekolah: ${m.s.kepala || '-'}  •  NIP. ${m.s.nip_kepala || '-'}`, { color: T.onPri, sz: 12, b: 1 });
     }
 
     const trans = slideIdx > 0 ? pptMorphTransition() : '';
     const timing = pptTimingXml(animIds);
-  const slideXml = `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${shapes.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${trans}${timing}</p:sld>`;
+    const slideXml = `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="${T.bg}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${shapes.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${trans}${timing}</p:sld>`;
     const sNum = slideIdx + 1;
     slideEntries.push(zipEntry(`ppt/slides/slide${sNum}.xml`, xmlBytes(slideXml)));
     slideEntries.push(zipEntry(`ppt/slides/_rels/slide${sNum}.xml.rels`, xmlBytes(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`)));
@@ -716,7 +812,8 @@ function photoHtml(dataUrl, label) {
   return `<div class="dk-photo-ph"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><b>${esc(label)}</b><span>Klik + Upload Foto</span></div>`;
 }
 
-export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
+export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}, templateId = 'cobalt') {
+  const T = getTpl(templateId);
   const m = summarize(ctx);
   const pct = total <= 1 ? 100 : (idx / (total - 1)) * 100;
   const isCover = slideId === 'cover';
@@ -734,10 +831,13 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
     'top:-14px;left:34%',
     'bottom:-14px;left:14%'
   ][idx % 3];
+  const binder = (T.id === 'sunny' || T.id === 'sage') ? '<div class="dk-binder"><i></i><i></i><i></i><i></i><i></i></div>' : '';
+  const folderTabs = (T.id === 'magenta') ? `<div class="dk-tabs"><span>${esc((m.s.nama || 'Sekolah').slice(0, 24))}</span><span class="t2">PERENCANAAN PBD</span><span class="t3">${esc(m.TA)}</span></div>` : '';
 
   let inner = '';
   if (slideId === 'cover') {
     inner = `<div class="dk-cover">
+      ${folderTabs}
       <div class="dk-orb" style="width:42px;height:42px;left:34%;top:-18px"></div>
       <div class="dk-orb" style="width:48px;height:48px;right:18%;bottom:-16px"></div>
       <div class="dk-notch-tr"><div class="dk-notch-img">${photoHtml(slidePhotos.cover, 'Foto Utama Sekolah')}</div></div>
@@ -748,6 +848,7 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
         <div class="dk-cover-st">Status: <b>${esc(m.vStatus)}</b></div>
       </div>
       <div class="dk-notch-bl">
+        ${binder}
         <b>${esc(m.s.nama || 'SATUAN PENDIDIKAN')}</b>
         <small>NPSN ${esc(m.s.npsn || '-')} • Kec. Ambulu</small>
       </div>
@@ -760,7 +861,7 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
           <div class="dk-tile blue"><b>${m.scored.length ? fmt(Math.round(m.avg * 10) / 10) : '-'}</b><span>Rata-rata Skor Indikator</span></div>
           <div class="dk-tile"><b>${m.rkts.length}</b><span>${m.rktBenahi.length} Benahi • ${m.rktRutin.length} Rutin</span></div>
           <div class="dk-tile"><b>${esc(rp(m.totalArkas))}</b><span>Total Rencana ARKAS</span></div>
-          <div class="dk-tile blue"><b>${m.nOk}/${m.nYa}</b><span>Berbiaya Teranggarkan</span></div>
+          <div class="dk-tile sec"><b>${m.nOk}/${m.nYa}</b><span>Berbiaya Teranggarkan</span></div>
           <div class="dk-tile blue"><b>${esc(m.pagu ? rp(m.pagu) : '-')}</b><span>Pagu BOS Setahun</span></div>
           <div class="dk-tile"><b>${esc(m.vStatus)}</b><span>Verifikasi Kecamatan</span></div>
         </div>
@@ -772,6 +873,7 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
       <div class="dk-hd"><h2>Sorotan 6 Indikator Utama</h2><p>Capaian Rapor Pendidikan ${esc(ctx.rapor?.tahun || '')}</p></div>
       <div class="dk-grid3">
         ${m.l1.slice(0, 6).map((ind, i) => `<div class="dk-hl ${i % 2 === 0 ? 'blue' : ''}">
+          ${binder}
           <small>${esc(ind.kode)}</small>
           <b>${esc(ind.skor || '-')}</b>
           <div class="dk-hl-nm">${esc(ind.nama)}</div>
@@ -782,16 +884,16 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
   } else if (slideId === 'chart_rapor') {
     const show = m.scored.slice(0, 8);
     inner = `<div class="dk-body">
-      <div class="dk-hd"><h2>Grafik Capaian Rapor Pendidikan</h2><p>Arahkan kursor ke batang grafik untuk detail skor & selisih tahun lalu</p></div>
+      <div class="dk-hd"><h2>Grafik Capaian Rapor Pendidikan</h2><p>Arahkan kursor ke batang grafik untuk detail skor &amp; selisih tahun lalu</p></div>
       <div class="dk-chart-card">
         <div class="dk-bars">
-          ${show.length ? show.map(ind => {
+          ${show.length ? show.map((ind, i) => {
             const v = Math.max(0, Math.min(100, scoreNum(ind.skor) || 0));
             const bad = /^(Kurang|Di bawah|Jauh)/i.test(ind.capaian);
             const tip = `${ind.kode} ${ind.nama}: ${ind.skor} (${short(ind.capaian)})${ind.skor_lalu ? ` | Tahun lalu: ${ind.skor_lalu}` : ''}`;
             return `<div class="dk-bar-col bar-hover" data-tip="${esc(tip)}">
               <div class="dk-bar-val">${fmt(v)}</div>
-              <div class="dk-bar-track"><div class="dk-bar-fill ${bad ? 'coral' : ''}" style="height:${Math.max(8, v)}%"></div></div>
+              <div class="dk-bar-track"><div class="dk-bar-fill ${bad ? 'coral' : (i % 2 ? 'alt' : '')}" style="height:${Math.max(8, v)}%"></div></div>
               <div class="dk-bar-lbl"><b>${esc(ind.kode)}</b><span>${esc(ind.nama.slice(0, 14))}</span></div>
             </div>`;
           }).join('') : '<div class="dk-empty">Belum ada skor indikator utama.</div>'}
@@ -801,8 +903,8 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
   } else if (slideId === 'pilar_rkt') {
     const pils = m.rkts.slice(0, 4);
     inner = `<div class="dk-body">
-      <div class="dk-hd"><h2>4 Pilar Program RKT Utama</h2><p>Pemetaan 8 SNP & foto dokumentasi per pilar</p></div>
-      <div class="dk-pilar-rail">${[0, 1, 2, 3].map(i => `<span class="${i === 0 ? 'on' : ''}">${esc(pils[i] ? (SNP_SHORT[pils[i].snp] || `Pilar ${i + 1}`) : `Pilar ${i + 1}`)}</span>`).join('')}</div>
+      <div class="dk-hd"><h2>4 Pilar Program RKT Utama</h2><p>Pemetaan 8 SNP &amp; foto dokumentasi per pilar</p></div>
+      <div class="dk-pilar-rail">${[0, 1, 2, 3].map(i => `<span class="${i === 0 ? 'on' : ''}">0${i + 1} · ${esc(pils[i] ? (SNP_SHORT[pils[i].snp] || `Pilar ${i + 1}`) : `Pilar ${i + 1}`)}</span>`).join('')}</div>
       <div class="dk-grid4">
         ${[0, 1, 2, 3].map(i => {
           const r = pils[i];
@@ -819,12 +921,13 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
   } else if (slideId === 'akar_benahi') {
     const list = m.benahis.slice(0, 4);
     inner = `<div class="dk-body">
-      <div class="dk-hd"><h2>Matriks Akar Masalah & Program Benahi</h2><p>Interlocking prioritas utama Rapor Pendidikan</p></div>
+      <div class="dk-hd"><h2>Matriks Akar Masalah &amp; Program Benahi</h2><p>Prioritas utama Rapor Pendidikan</p></div>
       <div class="dk-il-wrap">
         <div class="dk-il-bridge"></div>
         ${[0, 1, 2, 3].map(i => {
           const b = list[i], blue = i === 0 || i === 3;
           return `<div class="dk-il-tile ${blue ? 'blue' : ''}">
+            ${binder}
             <small>${esc(b ? b.identifikasi : `Prioritas ${i + 1}`)}</small>
             <b>${esc(b ? b.program : 'Belum ada data benahi')}</b>
             <p>${esc(b ? 'Akar: ' + b.akar : '-')}</p>
@@ -877,9 +980,10 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
     </div>`;
   } else if (slideId === 'monev') {
     inner = `<div class="dk-body">
-      <div class="dk-hd"><h2>Monitoring, Evaluasi & Verifikasi</h2><p>Sinkron langsung dengan Admin Kecamatan Ambulu</p></div>
+      <div class="dk-hd"><h2>Monitoring, Evaluasi &amp; Verifikasi</h2><p>Sinkron langsung dengan Admin Kecamatan Ambulu</p></div>
       <div class="dk-split">
         <div class="dk-mv-card">
+          ${binder}
           <small>STATUS VERIFIKASI KECAMATAN</small>
           <h3>${esc(m.vStatus.toUpperCase())}</h3>
           <p>${esc(ctx.verifLatest?.catatan || 'Dokumen PBD siap diverifikasi atau dilaksanakan sesuai jadwal tahun ajaran.')}</p>
@@ -893,7 +997,7 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
       <div class="dk-close-brand">${esc(m.s.nama || 'SATUAN PENDIDIKAN')}</div>
       <div class="dk-close-banner">
         <div>
-          <h2>Terima Kasih<br>& Komitmen Bersama</h2>
+          <h2>Terima Kasih<br>&amp; Komitmen Bersama</h2>
           <p>Mari wujudkan peningkatan mutu layanan pendidikan berbasis data • TA ${esc(m.TA)}</p>
           <small>Kepala Sekolah: ${esc(m.s.kepala || '-')} • NIP. ${esc(m.s.nip_kepala || '-')}</small>
         </div>
@@ -902,7 +1006,8 @@ export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}) {
     </div>`;
   }
 
-  return `<div class="dk-slide ${isCover ? 'is-cover' : ''}" data-slide-id="${esc(slideId)}">
+  const vars = `--dk-bg:#${T.bg};--dk-pri:#${T.pri};--dk-sec:#${T.sec};--dk-acc:#${T.acc};--dk-on-pri:#${T.onPri};--dk-on-sec:#${T.onSec};--dk-on-acc:#${T.onAcc};--dk-sub-pri:#${T.subOnPri};--dk-soft:#${T.soft};--dk-trk:#${T.barTrk};--dk-ink:#${T.ink};--dk-mut:#${T.mut};--dk-title:#${T.titleCol}`;
+  return `<div class="dk-slide tpl-${esc(T.id)} ${isCover ? 'is-cover' : ''}" data-slide-id="${esc(slideId)}" style="${vars}">
     ${!isCover ? `<div class="dk-orb sm" style="${orbStyle}"></div>` : ''}
     <div class="dk-main">${inner}</div>
     ${rail}
