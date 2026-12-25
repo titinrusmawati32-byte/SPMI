@@ -2,6 +2,8 @@
 import { TEKS, BULAN, BULAN_PENDEK, SNP_LIST, SNP_SHORT } from './config.js';
 import { esc, rp, fmt, ta, num, tgl, baris, kode, short, validLogo, delta, jadwalText, guessJadwalMask } from './pbd-doc.js';
 import { zipWrite } from './pbd-export.js';
+import { HTML_LAYOUTS } from './ppt-html.js';
+import { PPTX_LAYOUTS } from './ppt-pptx.js';
 
 const ENC = new TextEncoder();
 const xEsc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -549,6 +551,10 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}, templateId =
       shapes.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${sid++}" name="${xEsc(name)}"/><p:cNvGraphicFramePr><a:graphicLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${px(x)}" y="${px(y)}"/><a:ext cx="${px(w)}" cy="${px(h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid>${cols.map(cw => `<a:gridCol w="${cw}"/>`).join('')}</a:tblGrid>${hXml}${bXml}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
     };
 
+    const altPpt = PPTX_LAYOUTS[T.id];
+    if (altPpt) {
+      altPpt({ rect: addRect, text: addText, photo: addPhoto, table: addTable }, slideId, ctx, m, slideIdx, totalSlides, slidePhotos, T);
+    } else {
     // Rel progres vertikal kanan (shared !!* shapes untuk Morph)
     const pct = totalSlides <= 1 ? 1 : slideIdx / (totalSlides - 1);
     const isCover = slideId === 'cover';
@@ -763,6 +769,7 @@ export async function buildPptx(ctx, selectedIds, slidePhotos = {}, templateId =
       addRect('cl-seal', 908, 286, 178, 178, coral, { geom: 'roundRect', r: 22000, rot: -10, text: '✓', color: T.onAcc, sz: 72, b: 1, algn: 'ctr' });
       addText('cl-foot', 96, 524, 760, 34, `Kepala Sekolah: ${m.s.kepala || '-'}  •  NIP. ${m.s.nip_kepala || '-'}`, { color: T.onPri, sz: 12, b: 1 });
     }
+    }
 
     const trans = slideIdx > 0 ? pptMorphTransition() : '';
     const timing = pptTimingXml(animIds);
@@ -815,6 +822,7 @@ function photoHtml(dataUrl, label) {
 export function renderSlideHtml(slideId, ctx, idx, total, slidePhotos = {}, templateId = 'cobalt') {
   const T = getTpl(templateId);
   const m = summarize(ctx);
+  if (HTML_LAYOUTS[T.id]) return HTML_LAYOUTS[T.id](slideId, ctx, m, idx, total, slidePhotos, T);
   const pct = total <= 1 ? 100 : (idx / (total - 1)) * 100;
   const isCover = slideId === 'cover';
   const isLast = idx === total - 1 && !isCover;
