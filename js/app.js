@@ -28,7 +28,8 @@ const I = {
   eyeoff: 'M17.94 17.94A10.94 10.94 0 0 1 12 20C5 20 1 12 1 12a21.77 21.77 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19M1 1l22 22',
   cal: 'M3 8h18M8 2v4M16 2v4M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
   key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
-  chev: 'M15 18l-6-6 6-6'
+  chev: 'M15 18l-6-6 6-6',
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'
 };
 const icon = (n, sz = 17) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 
@@ -62,7 +63,7 @@ let monitoringRows = [], adminUsers = [];
 let busyCount = 0;
 
 /* ===== STATE STUDIO PRESENTASI & FOTO SLIDE (INDEXEDDB) ===== */
-let studioOpen = true;
+let studioOpen = true, loginModalPending = false;
 let sideMini = (() => { try { return localStorage.getItem('sipbd_side_mini') === '1'; } catch { return false; } })();
 let selectedTemplate = (() => { try { return localStorage.getItem('sipbd_ppt_tpl') || 'cobalt'; } catch { return 'cobalt'; } })();
 let selectedSlides = new Set(SLIDE_DEFS.map(s => s.id));
@@ -428,7 +429,7 @@ async function exportRaporPBD(raporId) {
   toast('File Rapor PBD standar (RKJP + ARKAS terisi) diunduh.');
 }
 
-/* ===== VISUALISASI GAYA REFERENSI GAMBAR 1 ===== */
+/* ===== VISUALISASI GAYA BENTO (PALET HOLST) ===== */
 function capsuleBars(list) {
   const show = list.slice(0, 7);
   if (!show.length) return '<p class="mut">Belum ada data skor indikator.</p>';
@@ -438,13 +439,13 @@ function capsuleBars(list) {
       const v = Math.max(0, Math.min(100, num(i.skor) || 0));
       const fillH = Math.max(8, v * 1.16);
       const x = n * w + 14;
-      const color = tone(i.capaian) === 'bad' ? '#D9535E' : tone(i.capaian) === 'mid' ? '#6D7FEA' : '#4051B5';
+      const color = tone(i.capaian) === 'bad' ? '#B84A49' : tone(i.capaian) === 'mid' ? '#C8A99D' : '#5C6B66';
       return `<g>
         <title>${esc(i.kode + ' ' + i.nama)}: ${esc(i.skor)}${i.skor_lalu ? ` (${prevYear}: ${esc(i.skor_lalu)})` : ''}</title>
-        <text x="${x + 10}" y="16" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1D223B">${fmt(num(i.skor))}</text>
-        <rect x="${x}" y="24" width="20" height="116" rx="10" fill="#DDE2F2"/>
+        <text x="${x + 10}" y="16" font-size="9.5" font-weight="700" text-anchor="middle" fill="#1E293B">${fmt(num(i.skor))}</text>
+        <rect x="${x}" y="24" width="20" height="116" rx="10" fill="#EFE5D8"/>
         <rect x="${x}" y="${140 - fillH}" width="20" height="${fillH}" rx="10" fill="${color}"/>
-        <text x="${x + 10}" y="156" font-size="9.5" font-weight="600" text-anchor="middle" fill="#737995">${esc(i.kode)}</text>
+        <text x="${x + 10}" y="156" font-size="9.5" font-weight="600" text-anchor="middle" fill="#8A7D7B">${esc(i.kode)}</text>
       </g>`;
     }).join('')}
   </svg>`;
@@ -454,10 +455,10 @@ function donutRing(pct, label) {
   const r = 24, c = 2 * Math.PI * r, dash = (p / 100) * c;
   return `<div class="ring-item">
     <svg width="60" height="60" viewBox="0 0 60 60" aria-label="${esc(label)} ${p}%">
-      <circle cx="30" cy="30" r="${r}" fill="none" stroke="#E2E6F5" stroke-width="6.5"/>
-      <circle cx="30" cy="30" r="${r}" fill="none" stroke="${p >= 100 ? '#3E50A3' : p >= 50 ? '#5567E8' : '#8F9DF2'}" stroke-width="6.5" stroke-linecap="round"
+      <circle cx="30" cy="30" r="${r}" fill="none" stroke="#EAE0D3" stroke-width="6.5"/>
+      <circle cx="30" cy="30" r="${r}" fill="none" stroke="${p >= 100 ? '#5C6B66' : p >= 50 ? '#334155' : '#C8A99D'}" stroke-width="6.5" stroke-linecap="round"
         stroke-dasharray="${dash.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 30 30)"/>
-      <text x="30" y="34" font-size="11.5" font-weight="800" text-anchor="middle" fill="#1D223B">${p}%</text>
+      <text x="30" y="34" font-size="11.5" font-weight="800" text-anchor="middle" fill="#1E293B">${p}%</text>
     </svg>
     <small>${esc(label)}</small>
   </div>`;
@@ -502,7 +503,7 @@ function verifBannerHtml() {
   const actions = isAdmin()
     ? act('modal-verif', 'Verifikasi / Catatan', '', 'sm')
     : (st === 'Draft' || st === 'Perlu Revisi' ? act('ajukan-verif', 'Ajukan Verifikasi', '', 'sm ok') : '');
-  return `<div class="${boxCls}"><div class="row"><div><b>Status RKT ${ta(tahunRKT())}:</b> ${statusBadge(st)} ${v?.reviewer_nama ? `<small>• ${esc(v.reviewer_nama)} (${new Date(v.created_at).toLocaleDateString('id-ID')})</small>` : ''}${v?.catatan ? `<p style="margin-top:4px">${esc(v.catatan)}</p>` : ''}</div><div class="tools">${actions}${verifLogs().length ? act('show-vlog', `Riwayat (${verifLogs().length})`, '', 'sm alt') : ''}</div></div></div>`;
+  return `<div class="${boxCls}" data-tour="rkt-verif"><div class="row"><div><b>Status RKT ${ta(tahunRKT())}:</b> ${statusBadge(st)} ${v?.reviewer_nama ? `<small>• ${esc(v.reviewer_nama)} (${new Date(v.created_at).toLocaleDateString('id-ID')})</small>` : ''}${v?.catatan ? `<p style="margin-top:4px">${esc(v.catatan)}</p>` : ''}</div><div class="tools">${actions}${verifLogs().length ? act('show-vlog', `Riwayat (${verifLogs().length})`, '', 'sm alt') : ''}</div></div></div>`;
 }
 
 /* ===== HALAMAN ===== */
@@ -526,13 +527,13 @@ const PAGES = {
         </div>
         ${heroDeskSvg('light')}
       </div>
-      <div class="g4">
+      <div class="g4" data-tour="mon-kpi">
         <div class="stat hi"><small>Total Lembaga</small><b>${total}</b><small>Terdaftar resmi</small></div>
         <div class="stat"><small>Sudah Upload Rapor</small><b>${adaRapor}/${total}</b><small>${total ? Math.round(adaRapor / total * 100) : 0}% selesai</small></div>
         <div class="stat"><small>RKT Disetujui</small><b>${disetujui}</b><small>Tahun ${ta(monYear)}</small></div>
         <div class="stat"><small>Menunggu Verifikasi</small><b>${menunggu}</b><small>Status Diajukan</small></div>
       </div>
-      <div class="card stack">
+      <div class="card stack" data-tour="mon-tbl">
         <div class="row">
           <div class="tabs">
             ${[['', 'Semua'], ['Diajukan', 'Menunggu'], ['Perlu Revisi', 'Revisi'], ['Disetujui', 'Disetujui'], ['Draft', 'Draft'], ['NO_RAPOR', 'Belum Rapor']].map(([k, l]) => `<button class="tab ${monFilter === k ? 'on' : ''}" data-act="mon-tab" data-id="${k}">${l}</button>`).join('')}
@@ -557,14 +558,14 @@ const PAGES = {
   akun() {
     const list = adminUsers.filter(u => !q || (u.username + ' ' + u.nama + ' ' + u.nama_lembaga + ' ' + u.npsn + ' ' + u.kode_lokasi).toLowerCase().includes(q.toLowerCase()));
     return `<div class="stack">
-      <div class="tools">
+      <div class="tools" data-tour="akn-act">
         ${act('edit-user', '+ Tambah 1 Akun', '', '')}
         ${act('bulk-npsn', 'Isi NPSN & Reset PW ke NPSN', '', 'ok')}
         ${act('bulk-users', 'Import Massal Lembaga', '', 'alt')}
         ${act('akun-refresh', 'Muat Ulang', '', 'alt')}
       </div>
       <div class="info-box"><b>Info Whitelist 40 SDN:</b> Seluruh akun resmi dapat login memakai <b>Nama Lembaga</b>, <b>Kode Lokasi</b>, atau <b>NPSN</b>. Gunakan tombol <b>Isi NPSN & Reset PW ke NPSN</b> untuk menetapkan NPSN sebagai kode akses awal (lembaga wajib menggantinya sendiri saat login pertama).</div>
-      <div class="card stack">
+      <div class="card stack" data-tour="akn-tbl">
         <h2>Daftar Akun Pengguna (${adminUsers.length})</h2>
         ${table(['No', 'Lembaga / Akun', 'NPSN', 'Kode Lokasi', 'Role', 'Status', 'Aksi'],
           list.map((u, i) => `<tr>
@@ -600,7 +601,7 @@ const PAGES = {
 
     return `<div class="dash-grid">
       <div class="stack">
-        <div class="hero-card">
+        <div class="hero-card" data-tour="dash-hero">
           <div>
             <h2>Halo, ${esc(s.nama || me.nama)}!</h2>
             <p>${!rapor() ? 'Belum ada data Rapor Pendidikan. Unggah file .xlsx Rapor PBD untuk memulai perencanaan otomatis.' : `Anda memiliki <b>${rkList.length} kegiatan RKT</b> (${rkList.filter(r => r.jenis === 'Rutin').length} rutin) dan <b>${warn.length} indikator</b> perlu perhatian.`}</p>
@@ -609,7 +610,7 @@ const PAGES = {
           ${heroDeskSvg('light')}
         </div>
 
-        <div class="dash-mid">
+        <div class="dash-mid" data-tour="dash-charts">
           <div class="panel">
             <div class="row"><h3>Capaian Indikator</h3><span class="tag pri">${rapor()?.tahun || 'Belum ada'}</span></div>
             <div class="perf-head">
@@ -638,7 +639,7 @@ const PAGES = {
       </div>
 
       <div class="stack">
-        <div class="panel">
+        <div class="panel" data-tour="dash-budget">
           <div class="row"><h3>Rencana Anggaran</h3><small>${pagu ? 'Sisa ' + rp(pagu - tot) : 'Pagu belum diisi'}</small></div>
           <div style="margin:6px 0 10px"><b style="font-size:22px;letter-spacing:-.02em">${rp(tot)}</b><br><small>${pagu ? `dari Pagu BOS ${rp(pagu)}` : 'Total anggaran ARKAS direncanakan'}</small></div>
           <div class="tl">
@@ -664,18 +665,18 @@ const PAGES = {
     const f = ([k, l, t = 'text']) => `<div ${t === 'area' ? 'style="grid-column:1/-1"' : ''}><label for="s_${k}">${l}</label>${t === 'area' ? `<textarea id="s_${k}" name="${k}">${esc(pv(k))}</textarea>` : `<input id="s_${k}" name="${k}" type="${t}" value="${esc(pv(k))}" ${t === 'number' ? 'min="0"' : ''}>`}</div>`;
     const dana = [0, 1, 2, 3].map(i => { const x = dok().dana?.[i] || {}, th = tahunRKT() + i; return `<div><label for="df${i}">Fokus ${ta(th)}</label><input id="df${i}" name="dana_fokus${i}" value="${esc(x.fokus)}"></div><div><label for="dn${i}">Estimasi ${ta(th)} (Rp)</label><input id="dn${i}" name="dana_nilai${i}" type="number" min="0" value="${esc(x.nilai)}"></div>`; }).join('');
     return `<form class="stack" id="fSekolah">
-      <div class="panel tools"><div class="logobox">${logoImg() || '<small>Belum ada logo</small>'}</div><div><label for="fLogo">Logo sekolah (PNG, JPG, WEBP)</label><input type="file" id="fLogo" accept="image/png,image/jpeg,image/webp" style="max-width:280px;background:#fff">${sekolah().logo ? `<div style="margin-top:6px">${act('del-logo', 'Hapus logo', '', 'sm del')}</div>` : ''}</div></div>
+      <div class="panel tools" data-tour="sek-logo"><div class="logobox">${logoImg() || '<small>Belum ada logo</small>'}</div><div><label for="fLogo">Logo sekolah (PNG, JPG, WEBP)</label><input type="file" id="fLogo" accept="image/png,image/jpeg,image/webp" style="max-width:280px;background:#fff">${sekolah().logo ? `<div style="margin-top:6px">${act('del-logo', 'Hapus logo', '', 'sm del')}</div>` : ''}</div></div>
       ${kurang.length ? `<div class="warn">Belum diisi untuk Dokumen PBD: ${kurang.map(k => esc(labelProfil(k).replace(/ \(.*/, ''))).join(', ')}.</div>` : ''}
-      ${PROFIL.map(([g, list]) => `<div class="card stack"><h2>${g}</h2><div class="g2">${list.map(f).join('')}${g.startsWith('Anggaran') ? dana : ''}</div></div>`).join('')}
+      ${PROFIL.map(([g, list], gi) => `<div class="card stack" ${gi === 0 ? 'data-tour="sek-form"' : ''}><h2>${g}</h2><div class="g2">${list.map(f).join('')}${g.startsWith('Anggaran') ? dana : ''}</div></div>`).join('')}
       <div><button class="btn">Simpan Profil</button></div>
     </form>`;
   },
 
   upload() {
     return `<div class="stack">
-      <div class="drop" id="drop"><h2>Unggah file Rapor Pendidikan (.xlsx)</h2><p class="mut">Indikator & rekomendasi disimpan sebagai JSON ringan di Google Drive (super cepat untuk 40+ sekolah bersamaan). File Excel asli diunggah di latar belakang.</p><br><input type="file" id="fRapor" accept=".xlsx" aria-label="File rapor" style="max-width:340px;background:#fff"></div>
+      <div class="drop" id="drop" data-tour="up-drop"><h2>Unggah file Rapor Pendidikan (.xlsx)</h2><p class="mut">Indikator & rekomendasi disimpan sebagai JSON ringan di Google Drive (super cepat untuk 40+ sekolah bersamaan). File Excel asli diunggah di latar belakang.</p><br><input type="file" id="fRapor" accept=".xlsx" aria-label="File rapor" style="max-width:340px;background:#fff"></div>
       ${parsed ? `<div class="card stack"><div class="row"><div><h2>Pratinjau: ${esc(parsed.nama_file)}</h2><small>Tahun ${parsed.tahun} · ${parsed.ind.length} indikator · ${parsed.rek.length} rekomendasi · ${parsed.rek.filter(r => r.prioritas).length} prioritas</small></div>${act('import', 'Simpan ke Database', '', '')}</div>${table(['Prioritas', 'Skor', 'Akar masalah'], parsed.rek.filter(r => r.prioritas).map(r => `<tr><td>${esc(r.v[0])}</td><td>${esc(r.v[2])}</td><td>${esc(r.v[4])}</td></tr>`))}</div>` : ''}
-      <div class="card stack"><h2>Rapor tersimpan</h2>${table(['Tahun', 'File', 'Indikator', 'Template Excel', 'Aksi'], D.rapor.map(r => `<tr><td>${r.tahun}</td><td>${esc(r.nama_file)}</td><td>${D.indikator.filter(i => i.rapor_id === r.id).length}</td><td>${fileKeys.has(r.id) || r.drive_file_id ? '<span class="tag ok">Siap export</span>' : '<span class="tag mid">Belum ada</span>'}</td><td><div class="tools">${act('export-pbd', 'Export PBD', r.id, 'sm')}${act('attach-tpl', fileKeys.has(r.id) || r.drive_file_id ? 'Ganti template' : 'Pasang file', r.id, 'sm alt')}${act('del-rapor', 'Hapus', r.id, 'sm del')}</div></td></tr>`))}<input type="file" id="fTpl" accept=".xlsx" style="display:none"></div>
+      <div class="card stack" data-tour="up-list"><h2>Rapor tersimpan</h2>${table(['Tahun', 'File', 'Indikator', 'Template Excel', 'Aksi'], D.rapor.map(r => `<tr><td>${r.tahun}</td><td>${esc(r.nama_file)}</td><td>${D.indikator.filter(i => i.rapor_id === r.id).length}</td><td>${fileKeys.has(r.id) || r.drive_file_id ? '<span class="tag ok">Siap export</span>' : '<span class="tag mid">Belum ada</span>'}</td><td><div class="tools">${act('export-pbd', 'Export PBD', r.id, 'sm')}${act('attach-tpl', fileKeys.has(r.id) || r.drive_file_id ? 'Ganti template' : 'Pasang file', r.id, 'sm alt')}${act('del-rapor', 'Hapus', r.id, 'sm del')}</div></td></tr>`))}<input type="file" id="fTpl" accept=".xlsx" style="display:none"></div>
     </div>`;
   },
 
@@ -688,18 +689,18 @@ const PAGES = {
     } else {
       body = table(['Kode', 'Indikator', 'Capaian', `Skor ${rapor()?.tahun || ''}`, 'Tahun lalu', 'Perubahan', filter ? '' : 'Aksi'], inds().filter(i => (i.kode.split('.').length === (filter ? 3 : 2)) && hit(i.kode + ' ' + i.nama + ' ' + i.capaian)).map(i => `<tr><td>${esc(i.kode)}</td><td>${esc(i.nama)}</td><td>${badge(i.capaian)}</td><td>${esc(i.skor)}</td><td>${esc(i.skor_lalu)}</td><td>${esc(i.perubahan)}</td><td>${!filter && num(i.skor) != null ? act('prio', 'Jadikan prioritas', i.kode) : ''}</td></tr>`));
     }
-    return `<div class="card stack"><div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>${body}</div>`;
+    return `<div class="card stack"><div class="tabs" data-tour="an-tabs">${tabs.map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>${body}</div>`;
   },
 
   benahi() {
-    return `<div class="stack"><div class="tools">${act('gen-benahi', 'Isi otomatis dari prioritas', '', '')}${act('edit-benahi', '+ Tambah baris', '', 'alt')}</div>
-      <div class="card stack"><h2>Identifikasi, Refleksi, dan Benahi ${ta(tahunRKT())}</h2>${table(['No', 'Identifikasi', 'Capaian', 'Skor', 'Refleksi (L2)', 'Program benahi', 'Kegiatan benahi', 'Tahun', ''], benahis().map((b, i) => `<tr><td>${i + 1}</td><td>${esc(b.identifikasi)}</td><td>${badge(b.capaian)}</td><td>${esc(b.skor)}</td><td>${esc(b.akar)}</td><td style="min-width:170px">${esc(b.program)}</td><td style="min-width:210px">${esc(b.kegiatan)}</td><td>${[...(b.th || '')].map((v, n) => v === '1' ? 'Th' + (n + 1) : '').filter(Boolean).join(', ')}</td><td>${edits('benahi', b.id)}</td></tr>`), 'Belum ada data benahi.')}</div></div>`;
+    return `<div class="stack"><div class="tools" data-tour="ben-act">${act('gen-benahi', 'Isi otomatis dari prioritas', '', '')}${act('edit-benahi', '+ Tambah baris', '', 'alt')}</div>
+      <div class="card stack" data-tour="ben-tbl"><h2>Identifikasi, Refleksi, dan Benahi ${ta(tahunRKT())}</h2>${table(['No', 'Identifikasi', 'Capaian', 'Skor', 'Refleksi (L2)', 'Program benahi', 'Kegiatan benahi', 'Tahun', ''], benahis().map((b, i) => `<tr><td>${i + 1}</td><td>${esc(b.identifikasi)}</td><td>${badge(b.capaian)}</td><td>${esc(b.skor)}</td><td>${esc(b.akar)}</td><td style="min-width:170px">${esc(b.program)}</td><td style="min-width:210px">${esc(b.kegiatan)}</td><td>${[...(b.th || '')].map((v, n) => v === '1' ? 'Th' + (n + 1) : '').filter(Boolean).join(', ')}</td><td>${edits('benahi', b.id)}</td></tr>`), 'Belum ada data benahi.')}</div></div>`;
   },
 
   rkjm() {
     const groups = [...new Set(D.rkjm.map(r => Number(r.awal)))].sort();
-    return `<div class="stack"><div class="tools">${act('gen-rkjm', 'Buat dari prioritas', '', '')}${act('edit-rkjm', '+ Tambah program', '', 'alt')}</div>
-      ${(groups.length ? groups : [tahunRKT()]).map(a => `<div class="card stack"><h2>RKJM ${ta(a)} – ${ta(a + 3)}</h2>${table(['Indikator', 'Program', 'Awal', ta(a), ta(a + 1), ta(a + 2), ta(a + 3), ''], D.rkjm.filter(r => Number(r.awal) === a).map(r => `<tr><td>${esc(r.indikator)}</td><td style="min-width:220px">${esc(r.program)}</td><td>${fmt(r.baseline)}</td>${[1, 2, 3, 4].map(n => `<td>${fmt(r['target' + n])}</td>`).join('')}<td>${edits('rkjm', r.id)}</td></tr>`), 'Belum ada program RKJM.')}<small>Target otomatis (+3 poin/tahun) adalah proyeksi awal dan dapat disesuaikan.</small></div>`).join('')}</div>`;
+    return `<div class="stack"><div class="tools" data-tour="rkjm-act">${act('gen-rkjm', 'Buat dari prioritas', '', '')}${act('edit-rkjm', '+ Tambah program', '', 'alt')}</div>
+      ${(groups.length ? groups : [tahunRKT()]).map((a, gi) => `<div class="card stack" ${gi === 0 ? 'data-tour="rkjm-tbl"' : ''}><h2>RKJM ${ta(a)} – ${ta(a + 3)}</h2>${table(['Indikator', 'Program', 'Awal', ta(a), ta(a + 1), ta(a + 2), ta(a + 3), ''], D.rkjm.filter(r => Number(r.awal) === a).map(r => `<tr><td>${esc(r.indikator)}</td><td style="min-width:220px">${esc(r.program)}</td><td>${fmt(r.baseline)}</td>${[1, 2, 3, 4].map(n => `<td>${fmt(r['target' + n])}</td>`).join('')}<td>${edits('rkjm', r.id)}</td></tr>`), 'Belum ada program RKJM.')}<small>Target otomatis (+3 poin/tahun) adalah proyeksi awal dan dapat disesuaikan.</small></div>`).join('')}</div>`;
   },
 
   rkt() {
@@ -717,8 +718,8 @@ const PAGES = {
         <div class="stat"><small>Total Anggaran</small><b>${rp(totalArkas())}</b><small>Dari rincian ARKAS</small></div>
         <div class="stat"><small>Belum Dirinci</small><b>${nYa - nOk}</b><small>Perlu diisi di ARKAS</small></div>
       </div>
-      <div class="tools">${act('gen-rkt', 'Isi otomatis dari prioritas', '', '')}${act('add-rkt-benahi', '+ Kegiatan Benahi', '', 'alt')}${act('add-rkt-rutin', '+ Kegiatan Rutin', '', 'alt')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}</div>
-      <div class="card stack">
+      <div class="tools" data-tour="rkt-act">${act('gen-rkt', 'Isi otomatis dari prioritas', '', '')}${act('add-rkt-benahi', '+ Kegiatan Benahi', '', 'alt')}${act('add-rkt-rutin', '+ Kegiatan Rutin', '', 'alt')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}</div>
+      <div class="card stack" data-tour="rkt-tbl">
         <div class="row">
           <div class="tabs">${[['', `Semua (${all.length})`], ['Benahi', `Benahi (${nBen})`], ['Rutin', `Rutin (${nRut})`], ['UNBUDGETED', `Belum dirinci (${nYa - nOk})`]].map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
           <select id="fSnp" style="width:auto;min-width:190px" aria-label="Filter SNP"><option value="">Semua 8 SNP</option>${SNP_LIST.map(s => `<option value="${esc(s)}" ${snpFilter === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -735,10 +736,10 @@ const PAGES = {
   arkas() {
     const pagu = Number(sekolah().pagu_bos || 0), tot = totalArkas();
     return `<div class="stack">
-      <div class="g3"><div class="stat hi"><small>Pagu BOS</small><b>${rp(pagu)}</b></div><div class="stat"><small>Direncanakan</small><b>${rp(tot)}</b></div><div class="stat"><small>Sisa</small><b>${pagu ? rp(pagu - tot) : '-'}</b></div></div>
+      <div class="g3" data-tour="ark-kpi"><div class="stat hi"><small>Pagu BOS</small><b>${rp(pagu)}</b></div><div class="stat"><small>Direncanakan</small><b>${rp(tot)}</b></div><div class="stat"><small>Sisa</small><b>${pagu ? rp(pagu - tot) : '-'}</b></div></div>
       ${pagu && tot > pagu ? '<div class="warn">Total anggaran melebihi pagu BOS.</div>' : ''}
-      <div class="tools">${act('gen-arkas', 'Buat dari RKT', '', '')}${act('edit-arkas', '+ Tambah belanja', '', 'alt')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}</div>
-      <div class="card stack"><h2>Rancangan ARKAS ${tahunRKT()}</h2>${table(['No', 'Kegiatan RKT', 'Kegiatan ARKAS', 'Uraian', 'Bulan', 'Sumber', 'Jumlah', 'Harga', 'Total', ''], arkasRows().map((a, n) => {
+      <div class="tools" data-tour="ark-act">${act('gen-arkas', 'Buat dari RKT', '', '')}${act('edit-arkas', '+ Tambah belanja', '', 'alt')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}</div>
+      <div class="card stack" data-tour="ark-tbl"><h2>Rancangan ARKAS ${tahunRKT()}</h2>${table(['No', 'Kegiatan RKT', 'Kegiatan ARKAS', 'Uraian', 'Bulan', 'Sumber', 'Jumlah', 'Harga', 'Total', ''], arkasRows().map((a, n) => {
         const r = rkts().find(x => x.id === a.rkt_id) || {};
         return `<tr><td>${n + 1}</td><td style="min-width:170px">${esc(r.kegiatan)}</td><td style="min-width:170px">${esc(a.kegiatan_arkas)}</td><td>${esc(a.uraian)}</td><td>${esc(a.bulan)}</td><td><small>${esc(a.sumber_dana || 'BOS Reguler')}</small></td><td class="num">${fmt(a.jumlah)} ${esc(a.satuan)}</td><td class="num">${Number(a.harga) ? rp(a.harga) : '<span class="tag mid">Isi</span>'}</td><td class="num">${rp(a.total)}</td><td>${edits('arkas', a.id)}</td></tr>`;
       }), 'Belum ada belanja.')}</div></div>`;
@@ -747,7 +748,7 @@ const PAGES = {
   laporan() {
     const s = sekolah(), tabs = [['analisis', 'Analisis'], ['rkjm', 'RKJM'], ['rkt', 'RKT'], ['arkas', 'ARKAS'], ['rekap', 'Rekap bulanan']];
     const data = reportData()[tabLap] || [];
-    return `<div class="card stack"><div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${tabLap === k ? 'on' : ''}" data-act="lap" data-id="${k}">${l}</button>`).join('')}</div>
+    return `<div class="card stack"><div class="tabs" data-tour="lap-tabs">${tabs.map(([k, l]) => `<button class="tab ${tabLap === k ? 'on' : ''}" data-act="lap" data-id="${k}">${l}</button>`).join('')}</div>
       <div style="text-align:center"><h2>LAPORAN ${tabs.find(t => t[0] === tabLap)[1].toUpperCase()}</h2><p><b>${esc(s.nama)}</b> ${s.npsn ? '· NPSN ' + esc(s.npsn) : ''}</p><small>Rapor ${rapor()?.tahun || '-'} · Tahun ajaran ${ta(tahunRKT())} · Status ${esc(verifLatest()?.status || 'Draft')}</small></div>
       ${data.length ? table(Object.keys(data[0]), data.map(r => `<tr>${Object.values(r).map(v => `<td>${esc(typeof v === 'number' ? fmt(v) : v)}</td>`).join('')}</tr>`)) : '<p class="mut">Belum ada data.</p>'}
       ${['arkas', 'rekap'].includes(tabLap) ? `<p style="text-align:right"><b>Total: ${rp(totalArkas())}</b></p>` : ''}</div>`;
@@ -761,7 +762,7 @@ const PAGES = {
       ${verifBannerHtml()}
       ${kurang.length || cek.length ? `<div class="warn">${kurang.length ? `Profil belum lengkap (${kurang.length} isian). ${act('go', 'Lengkapi profil', 'sekolah')}` : ''}${cek.length ? `<p>Belum ada data: ${cek.join(', ')}.</p>` : ''}</div>` : ''}
 
-      <div class="export-cards">
+      <div class="export-cards" data-tour="dok-cards">
         <div class="exp-card">
           <div class="exp-ico">PDF</div>
           <b>Laporan PDF A4</b>
@@ -788,7 +789,7 @@ const PAGES = {
         </div>
       </div>
 
-      ${studioOpen ? `<div class="studio-wrap" id="studioPanel">
+      ${studioOpen ? `<div class="studio-wrap" id="studioPanel" data-tour="dok-studio">
         <div class="row">
           <div>
             <h2>Studio Presentasi PBD — 6 Pilihan Template + Animasi Morph</h2>
@@ -808,9 +809,9 @@ const PAGES = {
             <div class="row">
               <small><b>Pilih Slide (${list.length}/${SLIDE_DEFS.length})</b></small>
               <div class="tools" style="gap:6px">
-                <button type="button" class="hero-link" style="font-size:11px;color:#3D4FE8;font-weight:700" data-act="sld-all">Semua</button>
+                <button type="button" class="hero-link" style="font-size:11px;color:var(--pri-dark);font-weight:700" data-act="sld-all">Semua</button>
                 <small>•</small>
-                <button type="button" class="hero-link" style="font-size:11px;color:#3D4FE8;font-weight:700" data-act="sld-min">Ringkas</button>
+                <button type="button" class="hero-link" style="font-size:11px;color:var(--pri-dark);font-weight:700" data-act="sld-min">Ringkas</button>
               </div>
             </div>
             <div class="studio-list" id="studioList"></div>
@@ -832,12 +833,12 @@ const PAGES = {
         <h3>Pratinjau Dokumen Resmi A4</h3>
         <small id="info">Menyusun halaman...</small>
       </div>
-      <div class="pbdwrap"><div id="pbd" class="pbd"></div></div>
+      <div class="pbdwrap" data-tour="dok-a4"><div id="pbd" class="pbd"></div></div>
     </div>`;
   },
 
   cadangan() {
-    return `<div class="stack">
+    return `<div class="stack" data-tour="cad-main">
       <div class="info-box"><b>Tersimpan aman di Google Sheets & Google Drive privat Anda.</b> Tidak ada data lembaga atau file Rapor yang disimpan di GitHub.</div>
       <div class="card stack"><h2>Unduh Cadangan Data Lembaga (.json)</h2><div>${act('backup', 'Unduh Cadangan', '', '')}</div></div>
       <div class="card stack"><h2>Import Data dari SIPBD Offline (.json)</h2><p class="mut">Unggah file <code>cadangan-sipbd-*.json</code> dari versi offline untuk memindahkan seluruh data ke online.</p><input type="file" id="fImportOffline" accept=".json"></div>
@@ -936,6 +937,7 @@ function openVerifModal(lid, tahun, curStatus = 'Disetujui') {
   });
 }
 function openGantiPwModal(forced = false) {
+  loginModalPending = false;
   modal('Ganti Kode Akses / Password', [
     ['old_password', 'Password Lama', 'password', ''],
     ['new_password', 'Password Baru (min. 4 karakter)', 'password', '']
@@ -1139,7 +1141,7 @@ function renderDeckFs() {
       <button type="button" data-act="sld-prev">← Sebelumnya</button>
       <span>Slide ${idx + 1} / ${list.length}</span>
       <button type="button" data-act="sld-next">Berikutnya →</button>
-      <button type="button" data-act="deck-fs-close" style="background:#E6484D">✕ Tutup</button>
+      <button type="button" data-act="deck-fs-close" style="background:#B83B44">✕ Tutup</button>
     </div>
   </div>`;
   root.insertAdjacentHTML('beforeend', fsHtml);
@@ -1172,7 +1174,173 @@ function cetakDokumen() {
   window.print();
 }
 
-/* ===== LOGIN SCREEN (SESUAI REFERENSI GAMBAR 2) ===== */
+/* ===== TUTORIAL PERTAMA KALI LOGIN DI SETIAP MENU (SPOTLIGHT) ===== */
+const MENU_TOURS = {
+  dashboard: [
+    { sel: '[data-tour="dash-hero"]', title: 'Ringkasan Status Sekolah', desc: 'Kartu ini merangkum status data sekolah Anda beserta pintasan langkah berikutnya yang perlu dikerjakan.' },
+    { sel: '[data-tour="dash-charts"]', title: 'Capaian Rapor & Progres Dokumen', desc: 'Pantau grafik skor indikator utama serta lingkaran progres kelengkapan dari Rapor Pendidikan hingga ARKAS.' },
+    { sel: '[data-tour="dash-budget"]', title: 'Anggaran & Verifikasi Kecamatan', desc: 'Cek ringkasan alokasi belanja bulanan terhadap Pagu BOS dan status verifikasi RKT dari Admin Kecamatan.' }
+  ],
+  sekolah: [
+    { sel: '[data-tour="sek-logo"]', title: 'Logo & Identitas Visual', desc: 'Unggah logo sekolah (PNG/JPG/WEBP) agar otomatis tampil di sidebar, sampul Dokumen PBD A4, Word, dan PowerPoint.' },
+    { sel: '[data-tour="sek-form"]', title: 'Lengkapi Data Wajib Dokumen PBD', desc: 'Isi NPSN, Kepala Sekolah, NIP, Pengawas, Komite, Visi-Misi, dan Pagu BOS lalu klik tombol Simpan Profil di paling bawah.' }
+  ],
+  upload: [
+    { sel: '[data-tour="up-drop"]', title: 'Unggah File Excel Rapor Pendidikan', desc: 'Pilih atau tarik file .xlsx Rapor Pendidikan resmi untuk diekstrak otomatis ke indikator & rekomendasi prioritas.' },
+    { sel: '[data-tour="up-list"]', title: 'Rapor Tersimpan & Export PBD', desc: 'Klik Simpan ke Database setelah file terbaca. Data tersimpan privat di Google Drive Anda dan siap dipakai untuk Export RKJP & ARKAS.' }
+  ],
+  analisis: [
+    { sel: '[data-tour="an-tabs"]', title: 'Lapisan Analisis Rapor', desc: 'Pindah antara Indikator Utama, Subindikator, Rekomendasi Keseluruhan, dan Prioritas untuk meninjau akar masalah.' },
+    { sel: '[data-tour="top-search"]', title: 'Cari Indikator & Masukkan RKT', desc: 'Ketik kata kunci atau kode indikator di sini, lalu klik Tambah ke RKT atau Jadikan prioritas pada tabel.' }
+  ],
+  benahi: [
+    { sel: '[data-tour="ben-act"]', title: 'Isi Tabel Benahi Otomatis', desc: 'Klik Isi otomatis dari prioritas untuk menarik seluruh rekomendasi prioritas Rapor Pendidikan ke rencana 4 tahun.' },
+    { sel: '[data-tour="ben-tbl"]', title: 'Sesuaikan Tahun Pelaksanaan', desc: 'Periksa identifikasi, program, serta tahun pelaksanaan (Th1–Th4). Klik Ubah pada baris bila ingin menyesuaikan rincian.' }
+  ],
+  rkjm: [
+    { sel: '[data-tour="rkjm-act"]', title: 'Buat Proyeksi RKJM 4 Tahun', desc: 'Klik Buat dari prioritas agar sistem menyusun program jangka menengah 4 tahun secara otomatis dari hasil Rapor.' },
+    { sel: '[data-tour="rkjm-tbl"]', title: 'Tinjau Target Skor Tahunan', desc: 'Target kenaikan +3 poin/tahun adalah proyeksi awal; Anda dapat menyesuaikan setiap target lewat tombol Ubah.' }
+  ],
+  rkt: [
+    { sel: '[data-tour="rkt-verif"]', title: 'Status & Pengajuan Verifikasi RKT', desc: 'Pantau status RKT Anda (Draft, Diajukan, Perlu Revisi, Disetujui). Klik Ajukan Verifikasi bila RKT sudah siap diperiksa kecamatan.' },
+    { sel: '[data-tour="rkt-act"]', title: 'Isi Kegiatan Benahi & Rutin', desc: 'Gunakan Isi otomatis dari prioritas atau tambah manual kegiatan Benahi dan Rutin, maupun langsung Export Rapor PBD (.xlsx).' },
+    { sel: '[data-tour="rkt-tbl"]', title: 'Filter 8 SNP & Jadwal 12 Bulan', desc: 'Saring kegiatan berdasarkan Benahi/Rutin/8 SNP, cek mini-kalender 12 bulan, serta status rincian anggarannya di ARKAS.' }
+  ],
+  arkas: [
+    { sel: '[data-tour="ark-kpi"]', title: 'Pantau Pagu BOS & Sisa Anggaran', desc: 'Pastikan total belanja yang direncanakan tetap berada dalam batas Pagu BOS sekolah Anda.' },
+    { sel: '[data-tour="ark-act"]', title: 'Tarik Kegiatan dari RKT Berbiaya', desc: 'Klik Buat dari RKT agar seluruh kegiatan RKT berbiaya otomatis dibuatkan baris ARKAS, lalu klik Ubah untuk mengisi harga & bulan.' }
+  ],
+  laporan: [
+    { sel: '[data-tour="lap-tabs"]', title: 'Pilih Jenis Rekap Laporan', desc: 'Pilih tab Analisis, RKJM, RKT, ARKAS, atau Rekap Bulanan untuk melihat ringkasan tabel resmi sebelum dicetak.' },
+    { sel: '[data-tour="page-actions"]', title: 'Cetak PDF atau Export Excel', desc: 'Gunakan tombol Cetak PDF dan Excel di kanan atas untuk mencetak atau mengunduh rekap yang sedang dibuka.' }
+  ],
+  dokumen: [
+    { sel: '[data-tour="dok-cards"]', title: '4 Format Dokumen Siap Pakai', desc: 'Pilih Cetak PDF A4, Word (.docx) siap edit & tempel foto, Studio Presentasi (.pptx), atau Export Excel Rapor PBD (.xlsx).' },
+    { sel: '[data-tour="dok-studio"]', title: 'Studio Presentasi 6 Template & Upload Foto', desc: 'Pilih salah satu dari 6 template desain unik, centang slide pilihan, unggah foto dokumentasi per slide, lalu klik Tayang Interaktif atau Download PowerPoint.' },
+    { sel: '[data-tour="dok-a4"]', title: 'Pratinjau Dokumen Resmi A4', desc: 'Periksa susunan halaman Cover hingga BAB VI sebelum mencetak dokumen PDF resmi sekolah.' }
+  ],
+  cadangan: [
+    { sel: '[data-tour="cad-main"]', title: 'Cadangan & Migrasi SIPBD Offline', desc: 'Unduh file cadangan JSON kapan saja, atau impor file cadangan-sipbd-*.json dari aplikasi offline untuk memindahkan seluruh data ke online.' }
+  ],
+  monitoring: [
+    { sel: '[data-tour="mon-kpi"]', title: 'Ringkasan Progres Kecamatan', desc: 'Pantau total lembaga terdaftar, progres unggah Rapor Pendidikan, dan ajuan RKT yang menunggu verifikasi secara real-time.' },
+    { sel: '[data-tour="mon-tbl"]', title: 'Filter, Rekap Excel & Verifikasi', desc: 'Filter berdasarkan status, unduh Rekap Excel sekecamatan, klik Buka untuk meninjau RKT lembaga, atau Verifikasi langsung.' }
+  ],
+  akun: [
+    { sel: '[data-tour="akn-act"]', title: 'Kelola Whitelist & Reset NPSN Massal', desc: 'Tambahkan akun baru atau gunakan Isi NPSN & Reset PW ke NPSN untuk memperbarui NPSN dan kode akses awal banyak lembaga sekaligus.' },
+    { sel: '[data-tour="akn-tbl"]', title: 'Daftar Akun Lembaga & Status Password', desc: 'Cari sekolah di kolom pencarian atas, lihat status Wajib ganti password awal, atau ubah password secara satuan.' }
+  ]
+};
+
+let tourActive = null, tourAutoTimer = null, tourTickTimer = null;
+const tourKey = () => 'sipbd_tour_v1:' + (me?.username || me?.id || 'guest');
+function getTourPref() {
+  try { return JSON.parse(localStorage.getItem(tourKey()) || '{}') || {}; } catch { return {}; }
+}
+function setTourPref(next) {
+  try { localStorage.setItem(tourKey(), JSON.stringify(next)); } catch {}
+}
+const tourHasMenu = m => !!(MENU_TOURS[m]?.length);
+const isTourDone = m => { const p = getTourPref(); return !!(p.skipAll || p.done?.[m]); };
+function markTourDone(m) {
+  const p = getTourPref(); p.done = { ...(p.done || {}), [m]: true }; setTourPref(p);
+  root.querySelector('.help-btn')?.classList.toggle('unread', !isTourDone(page));
+}
+function skipAllTours() {
+  const p = getTourPref(); p.skipAll = true; setTourPref(p);
+  tourActive = null; $('#tourLayer')?.remove();
+  root.querySelector('.help-btn')?.classList.remove('unread');
+  toast('Panduan otomatis dimatikan. Klik tombol ? Panduan kapan saja untuk memutar ulang.');
+}
+function resolveTourSteps(m) {
+  return (MENU_TOURS[m] || []).filter(s => !!root.querySelector(s.sel));
+}
+function positionTour() {
+  if (!tourActive) return;
+  const spot = $('#tourSpot'), card = $('#tourCard');
+  if (!spot || !card) return;
+  const steps = resolveTourSteps(tourActive.menu);
+  const step = steps[tourActive.idx];
+  const target = step && root.querySelector(step.sel);
+  if (!target) { $('#tourLayer')?.remove(); tourActive = null; return; }
+
+  const r = target.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight, pad = 6;
+  const sL = Math.max(4, r.left - pad), sT = Math.max(4, r.top - pad);
+  const sR = Math.min(vw - 4, r.right + pad), sB = Math.min(vh - 4, r.bottom + pad);
+  const sW = Math.max(44, sR - sL), sH = Math.max(36, sB - sT);
+  Object.assign(spot.style, { left: sL + 'px', top: sT + 'px', width: sW + 'px', height: sH + 'px' });
+
+  const cw = card.offsetWidth || 350, ch = card.offsetHeight || 190;
+  let cT = sB + 12, cL = Math.min(Math.max(12, sL), Math.max(12, vw - cw - 12));
+  if (cT + ch > vh - 12) {
+    if (sT - ch - 12 >= 12) cT = sT - ch - 12;
+    else { cT = Math.max(12, vh - ch - 14); cL = Math.max(12, vw - cw - 14); }
+  }
+  Object.assign(card.style, { left: cL + 'px', top: cT + 'px' });
+}
+function renderTourOverlay(scrollFirst = false) {
+  $('#tourLayer')?.remove();
+  clearTimeout(tourTickTimer);
+  if (!tourActive || !me || deckFsOpen || $('.modal')) return;
+  if (tourActive.menu !== page) { tourActive = null; return; }
+  const steps = resolveTourSteps(tourActive.menu);
+  if (!steps.length) { tourActive = null; return; }
+  if (tourActive.idx >= steps.length) tourActive.idx = steps.length - 1;
+  if (tourActive.idx < 0) tourActive.idx = 0;
+
+  const step = steps[tourActive.idx];
+  const target = root.querySelector(step.sel);
+  if (!target) { tourActive = null; return; }
+  if (scrollFirst) target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+
+  const menuTitle = ([...MENU_ADMIN, ...MENU_LEMBAGA].find(m => m[0] === tourActive.menu)?.[1]) || 'Menu';
+  const last = tourActive.idx >= steps.length - 1;
+  root.insertAdjacentHTML('beforeend', `<div class="tour-layer" id="tourLayer" role="dialog" aria-modal="true" aria-label="Panduan ${esc(menuTitle)}">
+    <div class="tour-backdrop" data-act="tour-close"></div>
+    <div class="tour-spot" id="tourSpot"></div>
+    <div class="tour-card" id="tourCard">
+      <div class="tour-badge">Panduan ${esc(menuTitle)} <b>• ${tourActive.idx + 1}/${steps.length}</b></div>
+      <h3>${esc(step.title)}</h3>
+      <p>${esc(step.desc)}</p>
+      <div class="tour-dots">${steps.map((_, i) => `<i class="${i === tourActive.idx ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="tour-foot">
+        <button type="button" class="mut" style="font-size:11px;font-weight:700" data-act="tour-skip-all">Lewati Semua</button>
+        <div class="tools" style="gap:6px">
+          ${tourActive.idx > 0 ? act('tour-prev', '‹ Kembali', '', 'sm alt') : ''}
+          ${last ? act('tour-done', 'Saya Paham ✓', '', 'sm ok') : act('tour-next', 'Lanjut →', '', 'sm')}
+        </div>
+      </div>
+    </div>
+  </div>`);
+  positionTour();
+  if (scrollFirst) tourTickTimer = setTimeout(() => { if (tourActive) positionTour(); }, 340);
+}
+function startMenuTour(m = page, force = false) {
+  if (!me || deckFsOpen || $('.modal') || $('.busy')) return;
+  const steps = resolveTourSteps(m);
+  if (!steps.length) { if (force) toast('Panduan tidak tersedia di halaman ini.'); return; }
+  tourActive = { menu: m, idx: 0 };
+  renderTourOverlay(true);
+}
+function closeTour(markDone = true) {
+  clearTimeout(tourTickTimer);
+  const m = tourActive?.menu;
+  tourActive = null;
+  $('#tourLayer')?.remove();
+  if (markDone && m) markTourDone(m);
+}
+function scheduleAutoTour() {
+  clearTimeout(tourAutoTimer);
+  if (!me || loginModalPending || me.wajib_ganti_pw || tourActive || deckFsOpen || $('.modal') || $('.busy')) return;
+  if (!tourHasMenu(page) || isTourDone(page)) return;
+  const targetPage = page;
+  tourAutoTimer = setTimeout(() => {
+    if (!me || loginModalPending || me.wajib_ganti_pw || tourActive || deckFsOpen || $('.modal') || $('.busy') || page !== targetPage) return;
+    startMenuTour(targetPage, false);
+  }, 260);
+}
+
+/* ===== LOGIN SCREEN (PALET HOLST) ===== */
 function renderLogin() {
   root.innerHTML = `<div class="login"><div class="login-card">
     <div class="login-hero">
@@ -1218,7 +1386,7 @@ function renderLogin() {
       me = res.user;
       if (isAdmin()) { page = 'monitoring'; activeLembagaId = ''; await loadMonitoring(true); }
       else { page = 'dashboard'; await loadLembagaData(me.lembaga_id, true); }
-      if (me.wajib_ganti_pw) setTimeout(() => openGantiPwModal(true), 140);
+      if (me.wajib_ganti_pw) { loginModalPending = true; setTimeout(() => openGantiPwModal(true), 140); }
     }, true, 'Memverifikasi akun...');
   };
 }
@@ -1260,13 +1428,14 @@ function render() {
     </aside>
     <main class="main">
       <div class="topbar">
-        <div class="search-pill">
+        <div class="search-pill" data-tour="top-search">
           <input id="cari" type="search" placeholder="${page === 'monitoring' || page === 'akun' ? 'Cari lembaga, NPSN, atau kode lokasi...' : 'Cari indikator atau kegiatan...'}" aria-label="Cari" value="${esc(q)}">
           <span class="s-ico">${icon('search', 16)}</span>
         </div>
         <div class="top-right">
           ${showLembagaMenu && D.rapor.length && !['monitoring', 'akun'].includes(page) ? `<select id="pilihRapor" aria-label="Tahun rapor">${D.rapor.map(r => `<option value="${esc(r.id)}" ${r.id === rapor().id ? 'selected' : ''}>Rapor ${r.tahun}</option>`).join('')}</select>` : ''}
           ${showLembagaMenu && D.rapor.length && !['monitoring', 'akun', 'cadangan'].includes(page) ? `<button type="button" class="btn dark" title="Export Rapor PBD (RKJP & ARKAS)" data-act="export-pbd">${icon('dl', 16)}</button>` : ''}
+          ${tourHasMenu(page) ? `<button type="button" class="help-btn ${isTourDone(page) ? '' : 'unread'}" data-act="tour-start" title="Putar panduan menu ini">${icon('help', 15)}<span>Panduan</span></button>` : ''}
           <button type="button" class="user-chip" data-act="ganti-pw" title="Klik untuk ganti password">
             <div class="avatar">${esc(initials(me.nama))}</div>
             <div style="text-align:left"><b>${esc(me.nama)}</b><small>${isAdmin() ? 'Admin Kecamatan' : 'Lembaga'}</small></div>
@@ -1276,7 +1445,7 @@ function render() {
 
       ${isAdmin() && activeLembagaId && !['monitoring', 'akun'].includes(page) ? `<div class="review-bar"><div><b>Meninjau: ${esc(sekolah().nama || me.nama)}</b><small> • Status ${esc(verifLatest()?.status || 'Draft')}</small></div><div class="tools">${act('modal-verif', 'Verifikasi / Catatan', '', 'sm ok')}${act('exit-review', 'Kembali ke Monitoring', '', 'sm alt')}</div></div>` : ''}
 
-      ${page !== 'dashboard' && page !== 'monitoring' ? `<div class="page-head"><div><h1>${esc(curMenu[1])}</h1><small>${page === 'akun' ? 'Kelola akun resmi & NPSN lembaga Kecamatan Ambulu' : esc(sekolah().nama || 'Lengkapi profil di menu Sekolah')}</small></div><div class="tools">${showLembagaMenu && !['akun', 'cadangan'].includes(page) ? act('print', 'Cetak PDF', '', 'alt sm') + act('excel', 'Excel', '', 'alt sm') + (D.rapor.length ? act('export-pbd', 'Export Rapor PBD', '', 'sm') : '') : ''}</div></div>` : ''}
+      ${page !== 'dashboard' && page !== 'monitoring' ? `<div class="page-head"><div><h1>${esc(curMenu[1])}</h1><small>${page === 'akun' ? 'Kelola akun resmi & NPSN lembaga Kecamatan Ambulu' : esc(sekolah().nama || 'Lengkapi profil di menu Sekolah')}</small></div><div class="tools" data-tour="page-actions">${showLembagaMenu && !['akun', 'cadangan'].includes(page) ? act('print', 'Cetak PDF', '', 'alt sm') + act('excel', 'Excel', '', 'alt sm') + (D.rapor.length ? act('export-pbd', 'Export Rapor PBD', '', 'sm') : '') : ''}</div></div>` : ''}
 
       ${PAGES[page]()}
     </main>
@@ -1333,21 +1502,30 @@ function render() {
     await loadLembagaData(activeLembagaId, false);
     page = 'dashboard'; toast('Data SIPBD Offline berhasil diimpor!');
   }, true, 'Mengimpor data...');
+  if (tourActive && tourActive.menu === page) renderTourOverlay(false);
+  else scheduleAutoTour();
 }
 
 /* ===== EVENT KLIK ===== */
 root.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (a === 'close') return $('.modal')?.remove();
+  if (a === 'close') { $('.modal')?.remove(); scheduleAutoTour(); return; }
+  if (a === 'tour-start') return startMenuTour(page, true);
+  if (a === 'tour-next') { if (tourActive) { tourActive.idx++; renderTourOverlay(true); } return; }
+  if (a === 'tour-prev') { if (tourActive) { tourActive.idx--; renderTourOverlay(true); } return; }
+  if (a === 'tour-done' || a === 'tour-close') return closeTour(true);
+  if (a === 'tour-skip-all') return skipAllTours();
   if (a === 'toggle-side') {
     sideMini = !sideMini;
     try { localStorage.setItem('sipbd_side_mini', sideMini ? '1' : '0'); } catch {}
     root.querySelector('.app-shell')?.classList.toggle('is-mini', sideMini);
     if (page === 'dokumen') setTimeout(renderDokumen, 320);
+    if (tourActive) setTimeout(positionTour, 300);
     return;
   }
   if (a === 'go') {
+    closeTour(false);
     $('.modal')?.remove(); page = id; filter = ''; q = ''; snpFilter = '';
     if (id === 'monitoring') return run(() => loadMonitoring(false), true, 'Memuat monitoring...');
     if (id === 'akun') return run(loadAdminUsers, true, 'Memuat akun...');
@@ -1357,7 +1535,7 @@ root.addEventListener('click', e => {
     const all = [...(isAdmin() ? MENU_ADMIN : []), ...((!isAdmin() || activeLembagaId) ? MENU_LEMBAGA : [])];
     return root.insertAdjacentHTML('beforeend', `<div class="modal"><form class="stack"><h2>Menu lainnya</h2>${all.map(([k, l]) => act('go', l, k, 'alt')).join('')}${act('logout', 'Keluar', '', 'del')}${act('close', 'Tutup', '')}</form></div>`);
   }
-  if (a === 'logout') return run(async () => { await api('logout'); me = null; activeLembagaId = ''; parsed = null; }, true, 'Keluar...');
+  if (a === 'logout') return run(async () => { closeTour(false); await api('logout'); me = null; activeLembagaId = ''; parsed = null; }, true, 'Keluar...');
   if (a === 'ganti-pw') return openGantiPwModal(false);
   if (a === 'tab') { filter = id; return render(); }
   if (a === 'lap') { tabLap = id; return render(); }
@@ -1365,8 +1543,8 @@ root.addEventListener('click', e => {
   if (a === 'mon-refresh') return run(() => loadMonitoring(true), true, 'Menyegarkan data...');
   if (a === 'mon-excel') return exportMonitoringExcel();
   if (a === 'akun-refresh') return run(loadAdminUsers, true, 'Memuat akun...');
-  if (a === 'open-lembaga') return run(async () => { await loadLembagaData(id, true); page = 'rkt'; }, true, 'Membuka data lembaga...');
-  if (a === 'exit-review') return run(async () => { activeLembagaId = ''; page = 'monitoring'; await loadMonitoring(false); });
+  if (a === 'open-lembaga') return run(async () => { closeTour(false); await loadLembagaData(id, true); page = 'rkt'; }, true, 'Membuka data lembaga...');
+  if (a === 'exit-review') return run(async () => { closeTour(false); activeLembagaId = ''; page = 'monitoring'; await loadMonitoring(false); });
   if (a === 'mon-verif') { const r = monitoringRows.find(x => x.id === id); return openVerifModal(id, monYear, r?.status || 'Disetujui'); }
   if (a === 'modal-verif') return openVerifModal(activeLembagaId, tahunRKT(), verifLatest()?.status || 'Disetujui');
   if (a === 'ajukan-verif') {
@@ -1482,13 +1660,25 @@ root.addEventListener('click', e => {
   }
 });
 
-/* ===== KEYBOARD NAVIGASI SLIDESHOW MORPH ===== */
+/* ===== KEYBOARD NAVIGASI SLIDESHOW & TUTORIAL ===== */
 document.addEventListener('keydown', e => {
+  if (tourActive) {
+    if (e.key === 'Escape') { e.preventDefault(); return closeTour(true); }
+    if (e.key === 'ArrowRight') {
+      const steps = resolveTourSteps(tourActive.menu);
+      if (tourActive.idx < steps.length - 1) { e.preventDefault(); tourActive.idx++; return renderTourOverlay(true); }
+    }
+    if (e.key === 'ArrowLeft' && tourActive.idx > 0) {
+      e.preventDefault(); tourActive.idx--; return renderTourOverlay(true);
+    }
+  }
   if (!deckFsOpen) return;
   if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); stepSlide(1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); stepSlide(-1); }
   else if (e.key === 'Escape') { deckFsOpen = false; document.getElementById('deckTip')?.style.setProperty('opacity', '0'); renderDeckFs(); }
 });
+window.addEventListener('resize', () => { if (tourActive) requestAnimationFrame(positionTour); });
+root.addEventListener('scroll', () => { if (tourActive) requestAnimationFrame(positionTour); }, { passive: true });
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && deckFsOpen) { /* keep overlay open until user closes or presses Esc */ }
 });
@@ -1504,6 +1694,7 @@ if (getToken()) {
       me = res.user;
       if (isAdmin()) { page = 'monitoring'; await loadMonitoring(false); }
       else { page = 'dashboard'; await loadLembagaData(me.lembaga_id, true); }
+      if (me.wajib_ganti_pw) { loginModalPending = true; setTimeout(() => openGantiPwModal(true), 140); }
     } catch { me = null; }
     finally { setBusy(false); render(); }
   })();
