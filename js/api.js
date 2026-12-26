@@ -104,11 +104,11 @@ export function base64ToBuf(b64) {
 /* ===== MODE PREVIEW (DATA FIKTIF — TANPA DATA ASLI DI REPO GITHUB) ===== */
 const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
 function makeSeedPreview() {
-  const mkL = (id, kodeLok, npsn, nama, kep, nip, kom, pagu) => ({
+  const mkL = (id, kodeLok, npsn, nama, kep, nip, kom, pagu, statusSek = 'Negeri') => ({
     id, npsn, kode_lokasi: kodeLok, nama, alamat: 'Jl. Pendidikan No. 1', desa: 'Desa Contoh',
     kecamatan: KECAMATAN_DEFAULT, kabupaten: KABUPATEN_DEFAULT, provinsi: PROVINSI_DEFAULT,
     kepala: kep, nip_kepala: nip, komite: kom, tim: `${kep} - Penanggung Jawab\nOperator Sekolah - Sekretaris`,
-    pagu_bos: pagu, logo: '',
+    pagu_bos: pagu, status_sekolah: statusSek, logo: '',
     dok: {
       pemda: `Pemerintah Kabupaten ${KABUPATEN_DEFAULT}`, dinas: `Dinas Pendidikan Kabupaten ${KABUPATEN_DEFAULT}`,
       tempat: KECAMATAN_DEFAULT, tgl_pengesahan: '2026-12-20',
@@ -172,8 +172,8 @@ function makeSeedPreview() {
       { id: 'rkt4', lembaga_id: l1.id, tahun: 2027, urut: 3, rekomendasi_id: 'rap_d1_r1', jenis: 'Benahi', snp: 'Standar Isi', identifikasi: 'A.1 Kemampuan Literasi', akar: 'A.1.1 Membaca Teks Informasi', kegiatan: 'Pembiasaan literasi 15 menit teks informasi', inspirasi: 'Pojok baca kelas', implementasi: 'Jadwal membaca terstruktur setiap Selasa–Kamis', indikator_hasil: '85% murid aktif mengisi jurnal literasi', jadwal_bulan: '111111111111', sasaran: 'Seluruh murid', pic: 'Tim Literasi', waktu: 'Jan–Des', sumber_daya: 'Dukungan sekolah', berbiaya: 'Tidak', kegiatan_arkas: '' }
     ],
     arkas: [
-      { id: 'ark1', lembaga_id: l1.id, rkt_id: 'rkt1', kegiatan_arkas: 'Peningkatan Kompetensi Guru untuk asesmen', uraian: 'Honorarium narasumber workshop asesmen', bulan: 'Februari', jumlah: 2, satuan: 'Orang/jam', harga: 500000, total: 1000000, sumber_dana: 'BOS Reguler' },
-      { id: 'ark2', lembaga_id: l1.id, rkt_id: 'rkt2', kegiatan_arkas: 'Penyediaan media pembelajaran', uraian: 'Set alat peraga bangun datar & ruang', bulan: 'Maret', jumlah: 6, satuan: 'Set', harga: 450000, total: 2700000, sumber_dana: 'BOS Reguler' }
+      { id: 'ark1', lembaga_id: l1.id, rkt_id: 'rkt1', kegiatan_arkas: 'Peningkatan Kompetensi Guru untuk asesmen', uraian: '[SHSR] Honorarium Narasumber/Pembahas - Dari Dalam SKPD', bulan: 'Februari', jumlah: 2, satuan: 'Orang / Jam', harga: 250000, total: 500000, sumber_dana: 'BOS Reguler', id_barang: '8.1.02.02.01.0003.00012-4-510202010003', kode_rekening: '5.1.02.02.01.0003', jenis_belanja: 'Barang Jasa' },
+      { id: 'ark2', lembaga_id: l1.id, rkt_id: 'rkt2', kegiatan_arkas: 'Penyediaan media pembelajaran', uraian: 'Buku Matematika-Bersumber Dana BOSP', bulan: 'Maret', jumlah: 10, satuan: 'Eksemplar', harga: 210000, total: 2100000, sumber_dana: 'BOS Reguler', id_barang: '1.3.05.01.01.0001.00032-1-510201040710', kode_rekening: '5.1.02.01.04.0710', jenis_belanja: 'Barang Jasa' }
     ],
     verifikasi_log: [
       { id: 'vl1', lembaga_id: l1.id, tahun: 2027, status: 'Diajukan', catatan: 'RKT & ARKAS telah dilengkapi, mohon arahan verifikasi.', reviewer_nama: 'SDN Contoh 01', created_at: '2026-12-21T09:15:00Z' },
@@ -281,12 +281,12 @@ function previewHandle(action, payload = {}) {
       const rkts = st.rkt.filter(r => r.lembaga_id === l.id);
       const tot = st.arkas.filter(a => a.lembaga_id === l.id && rkts.some(r => r.id === a.rkt_id)).reduce((s, a) => s + Number(a.total || 0), 0);
       const v = st.verifikasi_log.filter(x => x.lembaga_id === l.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
-      return { id: l.id, npsn: l.npsn || '', kode_lokasi: l.kode_lokasi || '', nama: l.nama, kepala: l.kepala || '', rapor_tahun: rap?.tahun || '', literasi: gs('A.1'), numerasi: gs('A.2'), karakter: gs('A.3'), jml_rkt: rkts.length, jml_benahi: rkts.filter(r => (r.jenis || 'Benahi') === 'Benahi').length, jml_rutin: rkts.filter(r => r.jenis === 'Rutin').length, total_arkas: tot, pagu_bos: Number(l.pagu_bos || 0), status: v?.status || 'Draft', catatan: v?.catatan || '', updated_at: v?.created_at || '' };
+      return { id: l.id, npsn: l.npsn || '', kode_lokasi: l.kode_lokasi || '', nama: l.nama, kepala: l.kepala || '', rapor_tahun: rap?.tahun || '', literasi: gs('A.1'), numerasi: gs('A.2'), karakter: gs('A.3'), jml_rkt: rkts.length, jml_benahi: rkts.filter(r => (r.jenis || 'Benahi') === 'Benahi').length, jml_rutin: rkts.filter(r => r.jenis === 'Rutin').length, total_arkas: tot, pagu_bos: Number(l.pagu_bos || 0), status_sekolah: l.status_sekolah || '', status: v?.status || 'Draft', catatan: v?.catatan || '', updated_at: v?.created_at || '' };
     });
     return { rows };
   }
   if (action === 'admin_list_users') {
-    return { users: st.users.map(u => { const l = st.sekolah.find(x => x.id === u.lembaga_id) || {}; return { id: u.id, username: u.username, nama: u.nama, role: u.role, lembaga_id: u.lembaga_id, nama_lembaga: l.nama || '', npsn: l.npsn || '', kode_lokasi: l.kode_lokasi || '', aktif: u.aktif, wajib_ganti_pw: !!u.wajib_ganti_pw }; }) };
+    return { users: st.users.map(u => { const l = st.sekolah.find(x => x.id === u.lembaga_id) || {}; return { id: u.id, username: u.username, nama: u.nama, role: u.role, lembaga_id: u.lembaga_id, nama_lembaga: l.nama || '', npsn: l.npsn || '', kode_lokasi: l.kode_lokasi || '', pagu_bos: Number(l.pagu_bos || 0), status_sekolah: l.status_sekolah || '', aktif: u.aktif, wajib_ganti_pw: !!u.wajib_ganti_pw }; }) };
   }
   if (action === 'admin_save_user') {
     const u = payload.user || {};
@@ -326,6 +326,31 @@ function previewHandle(action, payload = {}) {
       updated++;
     });
     pSave(st); return { ok: true, updated, not_found };
+  }
+  if (action === 'admin_bulk_pagu') {
+    const clean = s => norm(String(s || '').replace(/UNIT PELAKSANA TEKNIS DAERAH \(UPTD\) SATUAN PENDIDIKAN\s*/gi, ''));
+    let updated = 0, added = 0, not_found = 0;
+    const createMissing = payload.create_missing !== false;
+    (payload.items || []).forEach((it, i) => {
+      const npsn = String(it.npsn || '').trim(), namaRaw = String(it.nama || '').replace(/UNIT PELAKSANA TEKNIS DAERAH \(UPTD\) SATUAN PENDIDIKAN\s*/gi, '').trim(), pagu = Number(it.pagu) || 0, stSek = String(it.status_sekolah || it.status || '').trim();
+      if (!npsn && !namaRaw) return;
+      const l = st.sekolah.find(x => (npsn && (norm(x.npsn) === norm(npsn) || norm(x.kode_lokasi) === norm(npsn))) || (namaRaw && clean(x.nama) === clean(namaRaw)));
+      if (l) {
+        if (npsn && !l.npsn) l.npsn = npsn;
+        l.pagu_bos = pagu;
+        if (stSek) l.status_sekolah = stSek;
+        updated++;
+      } else if (createMissing) {
+        const key = npsn || namaRaw;
+        const newLid = 'lem_' + key.replace(/\W/g, '') + '_' + i;
+        st.sekolah.push({ id: newLid, npsn, kode_lokasi: '', nama: namaRaw || key, alamat: '', desa: '', kecamatan: KECAMATAN_DEFAULT, kabupaten: KABUPATEN_DEFAULT, provinsi: PROVINSI_DEFAULT, kepala: '', nip_kepala: '', komite: '', tim: '', pagu_bos: pagu, status_sekolah: stSek, logo: '', dok: {} });
+        if (!st.users.some(u => norm(u.username) === norm(key))) {
+          st.users.push({ id: 'u_' + Date.now().toString(36) + i, username: key, nama: namaRaw || key, role: 'lembaga', lembaga_id: newLid, password: npsn || key, aktif: true, wajib_ganti_pw: true });
+        }
+        added++;
+      } else { not_found++; }
+    });
+    pSave(st); return { ok: true, updated, added, not_found };
   }
   if (action === 'admin_delete_user') { st.users = st.users.filter(u => u.id !== payload.user_id); pSave(st); return { ok: true }; }
   throw new Error('Aksi tidak dikenali: ' + action);

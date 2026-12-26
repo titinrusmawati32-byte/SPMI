@@ -4,6 +4,7 @@ import { patchRaporXlsx, exportRaporPbdFallback, getOriginalRaporBuf } from './p
 import { esc, rp, fmt, ta, num, tgl, baris, kode, short, validLogo, delta, jadwalText, guessJadwalMask, susunDokumen, paginate } from './pbd-doc.js';
 import { SLIDE_DEFS, PPT_TEMPLATES, buildDocx, buildPptx, renderSlideHtml } from './pbd-office.js';
 import { heroDeskSvg } from './art.js';
+import { loadArkasRef, searchArkasRef } from './arkas-ref.js';
 
 const root = document.getElementById('sk');
 const $ = s => root.querySelector(s);
@@ -181,14 +182,14 @@ const table = (head, rows, empty = 'Belum ada data.') => rows.length
 const act = (a, label, id = '', cls = 'sm alt') => `<button type="button" class="btn ${cls}" data-act="${a}" data-id="${esc(id)}">${label}</button>`;
 const edits = (t, id) => `<div class="tools">${act('edit-' + t, 'Ubah', id)}${act('del-' + t, 'Hapus', id, 'sm del')}</div>`;
 
-function modal(title, fields, onSave, extraHtml = '') {
+function modal(title, fields, onSave, extraHtml = '', cls = '', topHtml = '') {
   const f = ([k, label, type, val, opt]) => `<div ${type === 'area' || type === 'months' ? 'style="grid-column:1/-1"' : ''}><label for="f_${k}">${label}</label>${
     type === 'months' ? renderMonthPicker(k, val) :
     type === 'area' ? `<textarea id="f_${k}" name="${k}">${esc(val)}</textarea>` :
     type === 'select' ? `<select id="f_${k}" name="${k}">${[...new Set([...(opt || []), ...(val ? [val] : [])])].map(o => `<option value="${esc(o)}" ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` :
     `<input id="f_${k}" name="${k}" type="${type || 'text'}" value="${esc(val)}" ${type === 'number' ? 'step="any" min="0"' : ''}>`
   }</div>`;
-  root.insertAdjacentHTML('beforeend', `<div class="modal"><form class="stack" aria-label="${esc(title)}"><h2>${esc(title)}</h2><div class="g2">${fields.map(f).join('')}</div>${extraHtml}<div class="row"><button type="button" class="btn alt" data-act="close">Batal</button><button class="btn">Simpan</button></div></form></div>`);
+  root.insertAdjacentHTML('beforeend', `<div class="modal ${cls}"><form class="stack" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${topHtml}<div class="g2">${fields.map(f).join('')}</div>${extraHtml}<div class="row"><button type="button" class="btn alt" data-act="close">Batal</button><button class="btn">Simpan</button></div></form></div>`);
   const form = $('.modal form');
   form.querySelectorAll('[data-bln-preset]').forEach(btn => {
     btn.onclick = () => {
@@ -381,7 +382,7 @@ async function generateARKAS() {
   const rows = rkts().filter(r => r.berbiaya === 'Ya' && !done.has(r.id)).map(r => {
     const nama = arkasList(r.kegiatan_arkas)[0] || r.kegiatan;
     const [uraian, satuan] = /kompetensi|refleksi|pelatihan|workshop/i.test(nama) ? ['Honorarium narasumber', 'Orang/jam'] : ['ATK dan bahan kegiatan', 'Paket'];
-    return { id: uid(), rkt_id: r.id, kegiatan_arkas: nama, uraian, bulan: 'Januari', jumlah: 1, satuan, harga: 0, total: 0, kode_program: '', program: '', kode_sub: '', sub_program: '', kode_kegiatan: '', sumber_dana: 'BOS Reguler' };
+    return { id: uid(), rkt_id: r.id, kegiatan_arkas: nama, uraian, bulan: 'Januari', jumlah: 1, satuan, harga: 0, total: 0, kode_program: '', program: '', kode_sub: '', sub_program: '', kode_kegiatan: '', sumber_dana: 'BOS Reguler', id_barang: '', kode_rekening: '', jenis_belanja: 'Barang Jasa' };
   });
   await save('arkas', rows);
   toast(rows.length ? rows.length + ' baris ARKAS dibuat' : 'Semua kegiatan berbiaya sudah ada di ARKAS');
@@ -538,12 +539,12 @@ const PAGES = {
           <div class="tabs">
             ${[['', 'Semua'], ['Diajukan', 'Menunggu'], ['Perlu Revisi', 'Revisi'], ['Disetujui', 'Disetujui'], ['Draft', 'Draft'], ['NO_RAPOR', 'Belum Rapor']].map(([k, l]) => `<button class="tab ${monFilter === k ? 'on' : ''}" data-act="mon-tab" data-id="${k}">${l}</button>`).join('')}
           </div>
-          <div class="tools">${act('mon-refresh', 'Muat Ulang', '', 'sm alt')}${act('mon-excel', 'Rekap Excel', '', 'sm')}</div>
+          <div class="tools">${act('mon-refresh', 'Muat Ulang', '', 'sm alt')}${act('bulk-pagu', 'Import Pagu (.xlsx)', '', 'sm ok')}${act('mon-excel', 'Rekap Excel', '', 'sm')}</div>
         </div>
         ${table(['No', 'Lembaga & Kode', 'Rapor', 'Lit / Num / Kar', 'RKT (B/R)', 'Anggaran vs Pagu', 'Status', 'Aksi'],
           list.map((r, i) => `<tr>
             <td>${i + 1}</td>
-            <td><b>${esc(r.nama)}</b><br><small>${r.npsn ? 'NPSN ' + esc(r.npsn) : '<span class="tag mid">NPSN belum diisi</span>'} ${r.kode_lokasi ? '• ' + esc(r.kode_lokasi) : ''}</small></td>
+            <td><b>${esc(r.nama)}</b> ${r.status_sekolah ? `<span class="tag">${esc(r.status_sekolah)}</span>` : ''}<br><small>${r.npsn ? 'NPSN ' + esc(r.npsn) : '<span class="tag mid">NPSN belum diisi</span>'} ${r.kode_lokasi ? '• ' + esc(r.kode_lokasi) : ''}</small></td>
             <td>${r.rapor_tahun ? `<span class="tag ok">${r.rapor_tahun}</span>` : '<span class="tag bad">Belum</span>'}</td>
             <td><small>L: <b>${esc(r.literasi)}</b> · N: <b>${esc(r.numerasi)}</b> · K: <b>${esc(r.karakter)}</b></small></td>
             <td><b>${r.jml_rkt}</b> <small>(${r.jml_benahi}B/${r.jml_rutin}R)</small></td>
@@ -560,19 +561,20 @@ const PAGES = {
     return `<div class="stack">
       <div class="tools" data-tour="akn-act">
         ${act('edit-user', '+ Tambah 1 Akun', '', '')}
-        ${act('bulk-npsn', 'Isi NPSN & Reset PW ke NPSN', '', 'ok')}
+        ${act('bulk-pagu', 'Import Pagu Excel (.xlsx)', '', 'ok')}
+        ${act('bulk-npsn', 'Isi NPSN & Reset PW ke NPSN', '', 'alt')}
         ${act('bulk-users', 'Import Massal Lembaga', '', 'alt')}
         ${act('akun-refresh', 'Muat Ulang', '', 'alt')}
       </div>
-      <div class="info-box"><b>Info Whitelist 40 SDN:</b> Seluruh akun resmi dapat login memakai <b>Nama Lembaga</b>, <b>Kode Lokasi</b>, atau <b>NPSN</b>. Gunakan tombol <b>Isi NPSN & Reset PW ke NPSN</b> untuk menetapkan NPSN sebagai kode akses awal (lembaga wajib menggantinya sendiri saat login pertama).</div>
+      <div class="info-box"><b>Info 48 Lembaga Kec. Ambulu:</b> Seluruh akun resmi (40 SDN &amp; 8 SD Swasta) dapat login memakai <b>Nama Lembaga</b>, <b>Kode Lokasi</b>, atau <b>NPSN</b>. Gunakan tombol <b>Import Pagu Excel (.xlsx)</b> untuk menyinkronkan pagu BOS &amp; NPSN dari file Excel terbaru.</div>
       <div class="card stack" data-tour="akn-tbl">
         <h2>Daftar Akun Pengguna (${adminUsers.length})</h2>
-        ${table(['No', 'Lembaga / Akun', 'NPSN', 'Kode Lokasi', 'Role', 'Status', 'Aksi'],
+        ${table(['No', 'Lembaga / Akun', 'NPSN', 'Pagu BOS', 'Role', 'Status', 'Aksi'],
           list.map((u, i) => `<tr>
             <td>${i + 1}</td>
-            <td><b>${esc(u.nama_lembaga || u.nama)}</b><br><small>Login: <code>${esc(u.username)}</code></small></td>
+            <td><b>${esc(u.nama_lembaga || u.nama)}</b> ${u.status_sekolah ? `<span class="tag">${esc(u.status_sekolah)}</span>` : ''}<br><small>Login: <code>${esc(u.username)}</code>${u.kode_lokasi ? ' • ' + esc(u.kode_lokasi) : ''}</small></td>
             <td>${u.npsn ? `<code>${esc(u.npsn)}</code>` : '<small class="mut">-</small>'}</td>
-            <td><small><code>${esc(u.kode_lokasi || '-')}</code></small></td>
+            <td class="num">${u.role === 'admin' ? '-' : (u.pagu_bos ? rp(u.pagu_bos) : '<small class="mut">Belum diisi</small>')}</td>
             <td><span class="tag ${u.role === 'admin' ? 'pri' : 'info'}">${u.role === 'admin' ? 'Admin Kec.' : 'Lembaga'}</span></td>
             <td>${u.aktif ? '<span class="tag ok">Aktif</span>' : '<span class="tag bad">Nonaktif</span>'} ${u.wajib_ganti_pw ? '<span class="tag mid">Wajib ganti</span>' : ''}</td>
             <td><div class="tools">${act('edit-user', 'Ubah / PW', u.id, 'sm alt')}${u.id !== me.id ? act('del-user', 'Hapus', u.id, 'sm del') : ''}</div></td>
@@ -734,15 +736,38 @@ const PAGES = {
   },
 
   arkas() {
-    const pagu = Number(sekolah().pagu_bos || 0), tot = totalArkas();
+    const s = sekolah(), pagu = Number(s.pagu_bos || 0), all = arkasRows(), tot = totalArkas();
+    const totModal = all.filter(a => a.jenis_belanja === 'Barang Modal').reduce((x, a) => x + Number(a.total || 0), 0);
+    const totJasa = tot - totModal;
+    const pct = pagu > 0 ? Math.min(999, Math.round((tot / pagu) * 1000) / 10) : 0;
+    const sisa = pagu ? pagu - tot : 0;
+    const rows = all.filter(a => {
+      const hitF = !filter || (a.jenis_belanja || 'Barang Jasa') === filter;
+      const r = rkts().find(x => x.id === a.rkt_id) || {};
+      const hitQ = !q || `${r.kegiatan || ''} ${a.kegiatan_arkas || ''} ${a.uraian || ''} ${a.kode_rekening || ''} ${a.id_barang || ''}`.toLowerCase().includes(q.toLowerCase());
+      return hitF && hitQ;
+    });
     return `<div class="stack">
-      <div class="g3" data-tour="ark-kpi"><div class="stat hi"><small>Pagu BOS</small><b>${rp(pagu)}</b></div><div class="stat"><small>Direncanakan</small><b>${rp(tot)}</b></div><div class="stat"><small>Sisa</small><b>${pagu ? rp(pagu - tot) : '-'}</b></div></div>
-      ${pagu && tot > pagu ? '<div class="warn">Total anggaran melebihi pagu BOS.</div>' : ''}
+      <div class="g4" data-tour="ark-kpi">
+        <div class="stat hi"><small>Pagu BOS Lembaga</small><b>${pagu ? rp(pagu) : 'Belum diisi'}</b><small>${s.npsn ? 'NPSN ' + esc(s.npsn) : 'Kec. Ambulu'}${s.status_sekolah ? ' · ' + esc(s.status_sekolah) : ''}</small></div>
+        <div class="stat"><small>Direncanakan (${all.length} item)</small><b>${rp(tot)}</b><small>Jasa ${rp(totJasa)} · Modal ${rp(totModal)}</small></div>
+        <div class="stat"><small>Sisa Pagu</small><b style="color:${pagu && sisa < 0 ? 'var(--bad)' : 'var(--ok)'}">${pagu ? rp(sisa) : '-'}</b><small>${pagu && sisa < 0 ? 'Melebihi pagu!' : 'Tersedia dianggarkan'}</small></div>
+        <div class="stat"><small>Serapan Pagu</small><b>${pagu ? pct + '%' : '-'}</b><div class="pagu-bar"><div class="pagu-fill ${pagu && tot > pagu ? 'over' : ''}" style="width:${Math.min(100, Math.max(0, pct))}%"></div></div></div>
+      </div>
+      ${pagu && tot > pagu ? `<div class="warn">Total anggaran (${rp(tot)}) melebihi pagu BOS lembaga (${rp(pagu)}) sebesar ${rp(tot - pagu)}.</div>` : ''}
+      ${!pagu ? `<div class="info-box">Pagu BOS lembaga belum terisi. Lengkapi di menu ${act('go', 'Sekolah', 'sekolah', 'sm alt')} atau hubungi Admin Kecamatan untuk sinkronisasi pagu.</div>` : ''}
       <div class="tools" data-tour="ark-act">${act('gen-arkas', 'Buat dari RKT', '', '')}${act('edit-arkas', '+ Tambah belanja', '', 'alt')}${D.rapor.length ? act('export-pbd', 'Export Rapor PBD (.xlsx)', '', 'alt') : ''}</div>
-      <div class="card stack" data-tour="ark-tbl"><h2>Rancangan ARKAS ${tahunRKT()}</h2>${table(['No', 'Kegiatan RKT', 'Kegiatan ARKAS', 'Uraian', 'Bulan', 'Sumber', 'Jumlah', 'Harga', 'Total', ''], arkasRows().map((a, n) => {
-        const r = rkts().find(x => x.id === a.rkt_id) || {};
-        return `<tr><td>${n + 1}</td><td style="min-width:170px">${esc(r.kegiatan)}</td><td style="min-width:170px">${esc(a.kegiatan_arkas)}</td><td>${esc(a.uraian)}</td><td>${esc(a.bulan)}</td><td><small>${esc(a.sumber_dana || 'BOS Reguler')}</small></td><td class="num">${fmt(a.jumlah)} ${esc(a.satuan)}</td><td class="num">${Number(a.harga) ? rp(a.harga) : '<span class="tag mid">Isi</span>'}</td><td class="num">${rp(a.total)}</td><td>${edits('arkas', a.id)}</td></tr>`;
-      }), 'Belum ada belanja.')}</div></div>`;
+      <div class="card stack" data-tour="ark-tbl">
+        <div class="row">
+          <h2>Rancangan ARKAS ${tahunRKT()}</h2>
+          <div class="tabs">${[['', `Semua (${all.length})`], ['Barang Jasa', `Barang Jasa (${all.filter(a => a.jenis_belanja !== 'Barang Modal').length})`], ['Barang Modal', `Barang Modal (${all.filter(a => a.jenis_belanja === 'Barang Modal').length})`]].map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-act="tab" data-id="${k}">${l}</button>`).join('')}</div>
+        </div>
+        ${table(['No', 'Kegiatan RKT & ARKAS', 'Uraian & Kode Barang', 'Bulan', 'Sumber', 'Jumlah', 'Harga', 'Total', ''], rows.map((a, n) => {
+          const r = rkts().find(x => x.id === a.rkt_id) || {};
+          return `<tr><td>${n + 1}</td><td style="min-width:170px"><b>${esc(a.kegiatan_arkas)}</b><br><small>${esc(r.kegiatan)}</small></td><td style="min-width:210px">${esc(a.uraian)}${a.kode_rekening || a.jenis_belanja ? `<br><small>${a.kode_rekening ? `<span class="code-pill">${esc(a.kode_rekening)}</span> ` : ''}<span class="tag ${a.jenis_belanja === 'Barang Modal' ? 'pri' : ''}">${esc(a.jenis_belanja || 'Barang Jasa')}</span></small>` : ''}</td><td>${esc(a.bulan)}</td><td><small>${esc(a.sumber_dana || 'BOS Reguler')}</small></td><td class="num">${fmt(a.jumlah)} ${esc(a.satuan)}</td><td class="num">${Number(a.harga) ? rp(a.harga) : '<span class="tag mid">Isi</span>'}</td><td class="num"><b>${rp(a.total)}</b></td><td>${edits('arkas', a.id)}</td></tr>`;
+        }), 'Belum ada belanja.')}
+      </div>
+    </div>`;
   },
 
   laporan() {
@@ -852,7 +877,7 @@ function reportData() {
     analisis: level1().map(i => ({ Kode: i.kode, Indikator: i.nama, Capaian: short(i.capaian), Skor: i.skor, 'Tahun lalu': i.skor_lalu, Perubahan: i.perubahan })),
     rkjm: D.rkjm.map(r => ({ Periode: `${r.awal}–${Number(r.awal) + 3}`, Indikator: r.indikator, Program: r.program, Awal: r.baseline ?? '', 'Th 1': r.target1 ?? '', 'Th 2': r.target2 ?? '', 'Th 3': r.target3 ?? '', 'Th 4': r.target4 ?? '' })),
     rkt: rkts().map((r, n) => ({ No: n + 1, Jenis: r.jenis || 'Benahi', SNP: SNP_SHORT[r.snp] || r.snp || '', Identifikasi: r.identifikasi, Kegiatan: r.kegiatan, Implementasi: r.implementasi, 'Indikator Keberhasilan': r.indikator_hasil || '', Jadwal: jadwalText(r.jadwal_bulan) || r.waktu || '', PIC: r.pic || '', Biaya: r.berbiaya, 'Anggaran (Rp)': sumArkasByRkt(r.id) })),
-    arkas: arkasRows().map((a, n) => ({ No: n + 1, 'Kegiatan RKT': rkts().find(r => r.id === a.rkt_id)?.kegiatan || '', 'Kegiatan ARKAS': a.kegiatan_arkas, Uraian: a.uraian, Bulan: a.bulan, 'Sumber Dana': a.sumber_dana || 'BOS Reguler', Jumlah: Number(a.jumlah), Satuan: a.satuan, 'Harga Satuan': Number(a.harga), Total: Number(a.total) })),
+    arkas: arkasRows().map((a, n) => ({ No: n + 1, 'Kegiatan RKT': rkts().find(r => r.id === a.rkt_id)?.kegiatan || '', 'Kegiatan ARKAS': a.kegiatan_arkas, 'Kode Rekening': a.kode_rekening || '', 'ID Barang': a.id_barang || '', Jenis: a.jenis_belanja || 'Barang Jasa', Uraian: a.uraian, Bulan: a.bulan, 'Sumber Dana': a.sumber_dana || 'BOS Reguler', Jumlah: Number(a.jumlah), Satuan: a.satuan, 'Harga Satuan': Number(a.harga), Total: Number(a.total) })),
     rekap: BULAN.map(b => { const l = arkasRows().filter(a => a.bulan === b); return { Bulan: b, 'Jumlah belanja': l.length, 'Total (Rp)': l.reduce((s, a) => s + Number(a.total || 0), 0) }; })
   };
 }
@@ -903,10 +928,42 @@ const FORMS = {
     if (!list.length) return toast('Belum ada kegiatan RKT yang berbiaya');
     const label = r => `${rkts().indexOf(r) + 1}. ${r.kegiatan}`, cur = list.find(r => r.id === x.rkt_id) || list[0];
     const opsi = r => arkasList(r.kegiatan_arkas).length ? arkasList(r.kegiatan_arkas) : [r.kegiatan];
-    modal(x.id ? 'Ubah Belanja ARKAS' : 'Tambah Belanja ARKAS', [
+    const refPanel = `<div class="ref-box">
+      <div class="row">
+        <b>Cari Referensi Kode Barang ARKAS</b>
+        <span class="tag pri" id="refBadge">Memuat referensi...</span>
+      </div>
+      <div class="ref-filters">
+        <input id="refSearch" type="search" placeholder="Ketik kata kunci: kertas, laptop, buku, internet, snack, narasumber...">
+        <select id="refYr" aria-label="Tahun referensi">
+          <option value="2027" selected>Tahun 2027</option>
+          <option value="2026">Tahun 2026</option>
+          <option value="">Semua Tahun</option>
+        </select>
+        <select id="refKind" aria-label="Jenis belanja">
+          <option value="">Jasa &amp; Modal</option>
+          <option value="Barang Jasa">Barang Jasa</option>
+          <option value="Barang Modal">Barang Modal</option>
+        </select>
+        <select id="refCat" aria-label="Kategori pendidikan">
+          <option value="">Semua Kategori Pendidikan</option>
+        </select>
+      </div>
+      <div class="ref-list" id="refList"><div class="mut" style="padding:14px;text-align:center">Memuat katalog referensi pendidikan...</div></div>
+      <div class="ref-foot">
+        <label class="ref-chk"><input type="checkbox" id="refAllPemda"> Tampilkan semua barang Pemda (di luar kategori pendidikan)</label>
+        <span class="mut" id="refPickedNote">${x.kode_rekening ? `Kode aktif: ${esc(x.kode_rekening)}` : 'Klik "Pilih" untuk mengisi uraian, satuan & harga otomatis'}</span>
+      </div>
+    </div>`;
+    const subHtml = `<div class="info-box row"><span>Subtotal Rincian Belanja</span><b id="arkSubtotal" style="font-size:15px">${rp((Number(x.jumlah ?? 1) || 0) * (Number(x.harga ?? 0) || 0))}</b></div>`;
+
+    modal(x.id ? 'Ubah Kegiatan / Belanja ARKAS' : 'Tambah Belanja ARKAS', [
       ['rkt', 'Kegiatan RKT', 'select', label(cur), list.map(label)],
       ['kegiatan_arkas', 'Kegiatan ARKAS', 'select', x.kegiatan_arkas || opsi(cur)[0], opsi(cur)],
       ['uraian', 'Uraian barang/jasa', 'text', x.uraian],
+      ['jenis_belanja', 'Jenis belanja', 'select', x.jenis_belanja || 'Barang Jasa', ['Barang Jasa', 'Barang Modal']],
+      ['kode_rekening', 'Kode rekening (otomatis)', 'text', x.kode_rekening || ''],
+      ['id_barang', 'ID barang RKAS (otomatis)', 'text', x.id_barang || ''],
       ['bulan', 'Bulan dianggarkan', 'select', x.bulan || 'Januari', BULAN],
       ['jumlah', 'Jumlah', 'number', x.jumlah ?? 1],
       ['satuan', 'Satuan', 'text', x.satuan],
@@ -919,9 +976,93 @@ const FORMS = {
       ['kode_kegiatan', 'Kode kegiatan', 'text', x.kode_kegiatan]
     ], v => {
       const r = list.find(z => label(z) === v.rkt) || cur, j = Number(v.jumlah) || 0, h = Number(v.harga) || 0;
-      return save('arkas', [{ id: x.id || uid(), rkt_id: r.id, kegiatan_arkas: v.kegiatan_arkas, uraian: v.uraian, bulan: v.bulan, jumlah: j, satuan: v.satuan, harga: h, total: Math.round(j * h * 100) / 100, sumber_dana: v.sumber_dana, kode_program: v.kode_program, program: v.program, kode_sub: v.kode_sub, sub_program: v.sub_program, kode_kegiatan: v.kode_kegiatan }]);
+      return save('arkas', [{ id: x.id || uid(), rkt_id: r.id, kegiatan_arkas: v.kegiatan_arkas, uraian: v.uraian, bulan: v.bulan, jumlah: j, satuan: v.satuan, harga: h, total: Math.round(j * h * 100) / 100, sumber_dana: v.sumber_dana, kode_program: v.kode_program, program: v.program, kode_sub: v.kode_sub, sub_program: v.sub_program, kode_kegiatan: v.kode_kegiatan, id_barang: v.id_barang || '', kode_rekening: v.kode_rekening || '', jenis_belanja: v.jenis_belanja || 'Barang Jasa' }]);
+    }, subHtml, 'wide', refPanel);
+
+    const sel = $('#f_rkt');
+    if (sel) sel.onchange = () => { const r = list.find(z => label(z) === sel.value) || cur; $('#f_kegiatan_arkas').innerHTML = opsi(r).map(o => `<option>${esc(o)}</option>`).join(''); };
+
+    const updSub = () => {
+      const j = Number($('#f_jumlah')?.value) || 0, h = Number($('#f_harga')?.value) || 0;
+      const el = $('#arkSubtotal'); if (el) el.textContent = rp(Math.round(j * h * 100) / 100);
+    };
+    if ($('#f_jumlah')) $('#f_jumlah').oninput = updSub;
+    if ($('#f_harga')) $('#f_harga').oninput = updSub;
+
+    let curItems = [], shownItems = [];
+    const renderRef = () => {
+      const listEl = $('#refList'), badgeEl = $('#refBadge');
+      if (!listEl || !badgeEl) return;
+      const res = searchArkasRef(curItems, {
+        query: $('#refSearch')?.value || '',
+        yr: $('#refYr')?.value || '',
+        kind: $('#refKind')?.value || '',
+        cat: $('#refCat')?.value || '',
+        limit: 80
+      });
+      shownItems = res.items;
+      badgeEl.textContent = `${res.total.toLocaleString('id-ID')} item`;
+      if (!shownItems.length) {
+        listEl.innerHTML = `<div class="mut" style="padding:14px;text-align:center">Tidak ada barang yang cocok. Coba ubah kata kunci, tahun, atau centang "Tampilkan semua barang Pemda".</div>`;
+        return;
+      }
+      listEl.innerHTML = shownItems.map((it, idx) => `<div class="ref-item">
+        <div style="min-width:0;flex:1">
+          <div style="font-weight:600;font-size:12px">${esc(it.nama)}</div>
+          <div class="ref-meta">
+            <span class="code-pill">${esc(it.rek || '-')}</span>
+            <span>${esc(it.cat)}</span>
+            <span>• ${esc(it.kind)} ${it.yr}</span>
+          </div>
+        </div>
+        <div class="tools" style="flex-shrink:0">
+          <div style="text-align:right"><b>${rp(it.harga)}</b><br><small>per ${esc(it.sat || '-')}</small></div>
+          <button type="button" class="btn sm" data-pick-ref="${idx}">Pilih</button>
+        </div>
+      </div>`).join('') + (res.total > shownItems.length ? `<div class="mut" style="padding:8px;text-align:center">Menampilkan ${shownItems.length} dari ${res.total.toLocaleString('id-ID')} hasil. Ketik kata kunci lebih spesifik untuk menyaring.</div>` : '');
+    };
+
+    const loadRefSet = async includeAll => {
+      const badgeEl = $('#refBadge');
+      if (badgeEl) badgeEl.textContent = 'Memuat...';
+      try {
+        const data = await loadArkasRef(includeAll);
+        curItems = data.items;
+        const catSel = $('#refCat');
+        if (catSel && catSel.options.length <= 1) {
+          data.cats.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; catSel.appendChild(o); });
+        }
+        renderRef();
+      } catch (err) {
+        const listEl = $('#refList');
+        if (listEl) listEl.innerHTML = `<div class="bad-box">Gagal memuat referensi barang: ${esc(err.message)}</div>`;
+      }
+    };
+
+    loadRefSet(false);
+    ['refSearch', 'refYr', 'refKind', 'refCat'].forEach(id => {
+      const el = $('#' + id);
+      if (el) { el.oninput = renderRef; el.onchange = renderRef; }
     });
-    const sel = $('#f_rkt'); if (sel) sel.onchange = () => { const r = list.find(z => label(z) === sel.value) || cur; $('#f_kegiatan_arkas').innerHTML = opsi(r).map(o => `<option>${esc(o)}</option>`).join(''); };
+    const chkAll = $('#refAllPemda');
+    if (chkAll) chkAll.onchange = () => loadRefSet(chkAll.checked);
+
+    const listEl = $('#refList');
+    if (listEl) listEl.onclick = e => {
+      const btn = e.target.closest('[data-pick-ref]');
+      if (!btn) return;
+      const it = shownItems[Number(btn.dataset.pickRef)];
+      if (!it) return;
+      if ($('#f_uraian')) $('#f_uraian').value = it.nama;
+      if ($('#f_satuan')) $('#f_satuan').value = it.sat;
+      if ($('#f_harga')) $('#f_harga').value = it.harga;
+      if ($('#f_id_barang')) $('#f_id_barang').value = it.id;
+      if ($('#f_kode_rekening')) $('#f_kode_rekening').value = it.rek;
+      if ($('#f_jenis_belanja')) $('#f_jenis_belanja').value = it.kind;
+      const note = $('#refPickedNote');
+      if (note) note.textContent = `Terpilih: ${it.nama} (${it.rek})`;
+      updSub();
+    };
   }
 };
 
@@ -986,6 +1127,54 @@ function openBulkUsersModal() {
     await loadAdminUsers();
     toast(`Ditambahkan ${res.added} akun (${res.skipped} dilewati).`);
   });
+}
+function openBulkPaguModal() {
+  let parsedPagu = [];
+  const top = `<div class="info-box stack" style="gap:8px">
+    <b>Unggah file Excel Pagu Anggaran (.xlsx)</b>
+    <small>Mendukung format kolom: <code>NPSN</code>, <code>Nama Sekolah</code>, <code>Pagu</code>, <code>Status</code> (seperti <code>new pagu anggaran.xlsx</code>).</small>
+    <input type="file" id="fBulkPagu" accept=".xlsx,.xls" style="background:#fff">
+    <div id="paguPreview" class="mut">Belum ada file dipilih.</div>
+  </div>`;
+  modal('Import & Update Pagu BOS Lembaga', [
+    ['create_missing', 'Tambahkan sekolah & akun baru jika NPSN/nama belum ada di database?', 'select', 'Ya', ['Ya', 'Tidak']]
+  ], async v => {
+    if (!parsedPagu.length) throw new Error('Pilih file Excel Pagu terlebih dahulu.');
+    const res = await api('admin_bulk_pagu', { items: parsedPagu, create_missing: v.create_missing === 'Ya' });
+    if (page === 'monitoring') await loadMonitoring(true);
+    else await loadAdminUsers();
+    toast(`Pagu diperbarui: ${res.updated} lembaga${res.added ? `, ditambah ${res.added} lembaga baru` : ''}${res.not_found ? ` (${res.not_found} tidak cocok)` : ''}.`);
+  }, '', 'wide', top);
+
+  const inp = $('#fBulkPagu');
+  if (inp) inp.onchange = async () => {
+    const f = inp.files?.[0];
+    if (!f) return;
+    try {
+      const X = window.XLSX, wb = X.read(await f.arrayBuffer(), { type: 'array' });
+      const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+      const hIdx = rows.findIndex(r => r.some(c => /npsn/i.test(String(c))) && r.some(c => /pagu/i.test(String(c))));
+      if (hIdx < 0) throw new Error('Kolom "NPSN" dan "Pagu" tidak ditemukan di sheet pertama.');
+      const head = rows[hIdx].map(c => String(c || '').trim().toLowerCase());
+      const iNpsn = head.findIndex(h => h.includes('npsn'));
+      const iNama = head.findIndex(h => h.includes('nama') || h.includes('sekolah'));
+      const iPagu = head.findIndex(h => h.includes('pagu'));
+      const iStat = head.findIndex(h => h.includes('status'));
+      parsedPagu = rows.slice(hIdx + 1).map(r => ({
+        npsn: String(r[iNpsn] ?? '').trim(),
+        nama: iNama >= 0 ? String(r[iNama] ?? '').replace(/UNIT PELAKSANA TEKNIS DAERAH \(UPTD\) SATUAN PENDIDIKAN\s*/gi, '').trim() : '',
+        pagu: Number(String(r[iPagu] ?? '0').replace(/[^\d.-]/g, '')) || 0,
+        status_sekolah: iStat >= 0 ? String(r[iStat] ?? '').trim() : ''
+      })).filter(x => (x.npsn || x.nama) && x.pagu > 0);
+      if (!parsedPagu.length) throw new Error('Tidak ada baris data pagu yang valid.');
+      const prev = $('#paguPreview');
+      if (prev) prev.innerHTML = `<b>Terbaca ${parsedPagu.length} lembaga</b> (contoh: ${esc(parsedPagu[0].nama || parsedPagu[0].npsn)} — ${rp(parsedPagu[0].pagu)}). Klik <b>Simpan</b> untuk memperbarui database.`;
+    } catch (err) {
+      parsedPagu = [];
+      const prev = $('#paguPreview');
+      if (prev) prev.innerHTML = `<span style="color:var(--bad)">${esc(err.message)}</span>`;
+    }
+  };
 }
 
 /* ===== PRINT & EXCEL RINGKASAN ===== */
@@ -1369,7 +1558,7 @@ function renderLogin() {
       <div style="text-align:right;margin-bottom:14px"><button type="button" class="mut" id="forgotBtn" style="font-size:11.5px;font-weight:600">Lupa kode akses?</button></div>
       <button class="login-btn">Masuk</button>
       <div class="login-div">Akses Resmi</div>
-      <div class="login-pill">40 SDN Kec. Ambulu • Google Drive & Sheets</div>
+      <div class="login-pill">48 Lembaga Kec. Ambulu • Google Drive & Sheets</div>
     </form>
   </div></div>`;
   $('#togglePw').onclick = () => {
@@ -1429,7 +1618,7 @@ function render() {
     <main class="main">
       <div class="topbar">
         <div class="search-pill" data-tour="top-search">
-          <input id="cari" type="search" placeholder="${page === 'monitoring' || page === 'akun' ? 'Cari lembaga, NPSN, atau kode lokasi...' : 'Cari indikator atau kegiatan...'}" aria-label="Cari" value="${esc(q)}">
+          <input id="cari" type="search" placeholder="${page === 'monitoring' || page === 'akun' ? 'Cari lembaga, NPSN, atau kode lokasi...' : page === 'arkas' ? 'Cari kegiatan, uraian, atau kode rekening...' : 'Cari indikator atau kegiatan...'}" aria-label="Cari" value="${esc(q)}">
           <span class="s-ico">${icon('search', 16)}</span>
         </div>
         <div class="top-right">
@@ -1455,7 +1644,7 @@ function render() {
   root.scrollTop = same ? y : 0;
   const c = $('#cari'); if (c) c.oninput = e => {
     q = e.target.value;
-    if (['analisis', 'monitoring', 'akun'].includes(page)) {
+    if (['analisis', 'arkas', 'monitoring', 'akun'].includes(page)) {
       const p = e.target.selectionStart; render();
       const n = $('#cari'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch {} }
     }
@@ -1559,6 +1748,7 @@ root.addEventListener('click', e => {
     return root.insertAdjacentHTML('beforeend', `<div class="modal"><form class="stack"><h2>Riwayat Verifikasi ${ta(tahunRKT())}</h2>${verifLogs().map(l => `<div class="log-item ${l.status === 'Perlu Revisi' ? 'rev' : l.status === 'Disetujui' ? 'ok' : ''}"><b>${esc(l.status)}</b> • <small>${esc(l.reviewer_nama)} — ${new Date(l.created_at).toLocaleString('id-ID')}</small><p>${esc(l.catatan || '-')}</p></div>`).join('')}<div class="row"><button type="button" class="btn" data-act="close">Tutup</button></div></form></div>`);
   }
   if (a === 'edit-user') return openUserModal(adminUsers.find(u => u.id === id) || {});
+  if (a === 'bulk-pagu') return openBulkPaguModal();
   if (a === 'bulk-npsn') return openBulkNpsnModal();
   if (a === 'bulk-users') return openBulkUsersModal();
   if (a === 'del-user') return confirm('Hapus akun ini?') && run(async () => { await api('admin_delete_user', { user_id: id }); await loadAdminUsers(); toast('Akun dihapus'); });
