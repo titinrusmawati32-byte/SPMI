@@ -1608,7 +1608,7 @@ function scheduleAutoTour() {
   }, 260);
 }
 
-/* ===== LOGIN SCREEN (PALET HOLST) ===== */
+/* ===== LOGIN SCREEN (PALET HOLST + KONSEP C UPGRADED) ===== */
 function renderLogin() {
   warmUp();
   root.innerHTML = `<div class="login"><div class="login-card">
@@ -1641,18 +1641,120 @@ function renderLogin() {
       <div class="login-pill">48 Lembaga Kec. Ambulu • Google Drive & Sheets</div>
     </form>
   </div></div>`;
+  ['#lUser', '#lPass'].forEach(sel => {
+    const el = $(sel);
+    if (el) el.addEventListener('focus', () => warmUp(), { passive: true });
+  });
   $('#togglePw').onclick = () => {
     const inp = $('#lPass'); const show = inp.type === 'password';
     inp.type = show ? 'text' : 'password';
     $('#togglePw').innerHTML = icon(show ? 'eyeoff' : 'eye', 17);
   };
   $('#forgotBtn').onclick = () => toast('Hubungi Admin Kecamatan Ambulu untuk mereset kode akses lembaga Anda.');
-  $('#fLogin').onsubmit = e => {
+  let submitting = false;
+  $('#fLogin').onsubmit = async e => {
     e.preventDefault();
+    if (submitting) return;
+    submitting = true;
+    const btn = $('#fLogin button.login-btn');
+    if (btn) btn.disabled = true;
     const v = Object.fromEntries(new FormData(e.target));
-    run(async () => {
-      const res = await api('login', v);
+    const rawUser = String(v.username || '').trim();
+    const isAdmGuess = /^(admin|kecamatan|pengawas|korwil)/i.test(rawUser);
+    const stepDefs = [
+      { t: 'Memverifikasi Identitas', s: isAdmGuess ? 'Mengecek hak akses Admin Kecamatan' : 'Mencocokkan Nama Lembaga / NPSN & kode akses' },
+      { t: 'Koneksi Server SPMI', s: 'Membuka jalur aman Google Apps Script' },
+      { t: isAdmGuess ? 'Memuat Rekap 48 Lembaga' : 'Menyiapkan Ruang Kerja', s: isAdmGuess ? 'Sinkronisasi PBD, RKT & ARKAS se-kecamatan' : 'Mengunduh Rapor, PBD, RKAS & Pagu resmi' }
+    ];
+    const ov = document.createElement('div');
+    ov.className = 'lg-ov';
+    ov.innerHTML = `<div class="lg-card" id="lgCard">
+      <div class="lg-emblem">
+        <span class="lg-wave"></span>
+        <span class="lg-orbit"></span>
+        <span class="lg-orbit rev"></span>
+        <div class="lg-orb" id="lgOrb">${icon('chart', 24)}</div>
+      </div>
+      <div class="lg-ident" id="lgIdent">${esc((isAdmGuess ? 'Admin Kecamatan • ' : 'Lembaga • ') + (rawUser || 'Pengguna'))}</div>
+      <h3 class="lg-title" id="lgTitle">Memverifikasi Akun...</h3>
+      <p class="lg-sub" id="lgSub">Menghubungkan ke server SPMI Kecamatan Ambulu</p>
+      <div class="lg-prog-wrap">
+        <div class="lg-prog"><div class="lg-prog-fill" id="lgProg" style="width:18%"></div></div>
+        <div class="lg-prog-meta"><span id="lgStepLbl">Langkah 1 dari 3</span><b id="lgPct">18%</b></div>
+      </div>
+      <div class="lg-steps" id="lgSteps">${stepDefs.map((st, idx) => `
+        <div class="lg-step${idx === 0 ? ' on' : ''}" data-s="${idx}">
+          <div class="lg-st-ico">${idx + 1}</div>
+          <div class="lg-st-txt"><b>${st.t}</b><small>${st.s}</small></div>
+        </div>`).join('')}
+      </div>
+    </div>`;
+    root.appendChild(ov);
+
+    const progEl = ov.querySelector('#lgProg');
+    const pctEl = ov.querySelector('#lgPct');
+    const lblEl = ov.querySelector('#lgStepLbl');
+    const subEl = ov.querySelector('#lgSub');
+    const titleEl = ov.querySelector('#lgTitle');
+    const identEl = ov.querySelector('#lgIdent');
+    const orbEl = ov.querySelector('#lgOrb');
+    const cardEl = ov.querySelector('#lgCard');
+    const stepEls = Array.from(ov.querySelectorAll('.lg-step'));
+    let pctVal = 18;
+    const setProg = (p, lbl) => {
+      pctVal = Math.max(pctVal, p);
+      if (progEl) progEl.style.width = pctVal + '%';
+      if (pctEl) pctEl.textContent = pctVal + '%';
+      if (lbl && lblEl) lblEl.textContent = lbl;
+    };
+    const setStep = activeIdx => {
+      stepEls.forEach((el, idx) => {
+        const ico = el.querySelector('.lg-st-ico');
+        el.classList.remove('on', 'ok');
+        if (idx < activeIdx) {
+          el.classList.add('ok');
+          if (ico) ico.innerHTML = icon('check', 13);
+        } else if (idx === activeIdx) {
+          el.classList.add('on');
+          if (ico) ico.textContent = String(idx + 1);
+        } else if (ico) {
+          ico.textContent = String(idx + 1);
+        }
+      });
+    };
+
+    const timers = [];
+    let trickle = null;
+    const clearAllTimers = () => {
+      timers.forEach(clearTimeout);
+      if (trickle) { clearInterval(trickle); trickle = null; }
+    };
+    timers.push(setTimeout(() => {
+      setStep(1);
+      setProg(48, 'Langkah 2 dari 3');
+      if (subEl) subEl.textContent = 'Mengautentikasi sesi dengan Google Apps Script...';
+    }, 420));
+    timers.push(setTimeout(() => {
+      setStep(2);
+      setProg(76, 'Langkah 3 dari 3');
+      if (subEl) subEl.textContent = 'Menunggu bundel data terpadu...';
+      trickle = setInterval(() => {
+        if (pctVal < 91) setProg(pctVal + 3);
+      }, 450);
+    }, 1350));
+
+    try {
+      const [res] = await Promise.all([
+        api('login', v),
+        new Promise(r => setTimeout(r, 380))
+      ]);
+      clearAllTimers();
       me = res.user;
+      if (identEl) identEl.textContent = (isAdmin() ? 'Admin Kecamatan • ' : '') + (me.nama_lembaga || me.username || rawUser);
+      setStep(2);
+      setProg(86, 'Langkah 3 dari 3');
+      if (subEl) subEl.textContent = isAdmin() ? 'Menyiapkan dashboard monitoring 48 lembaga...' : 'Menyiapkan data Rapor, PBD & ARKAS...';
+
       if (isAdmin()) {
         page = 'monitoring'; activeLembagaId = '';
         if (res.monitoring) { monitoringRows = res.monitoring; cacheSet('mon:all', monitoringRows); }
@@ -1662,8 +1764,28 @@ function renderLogin() {
         if (res.data) { activeLembagaId = me.lembaga_id; applyLembagaData(res.data, me.lembaga_id); tahunRapor = null; }
         else await loadLembagaData(me.lembaga_id, true);
       }
+
+      setStep(3);
+      setProg(100, 'Selesai — Siap!');
+      if (cardEl) cardEl.classList.add('is-done');
+      if (orbEl) orbEl.innerHTML = icon('check', 26);
+      if (titleEl) titleEl.textContent = isAdmin() ? 'Selamat Datang, Admin!' : 'Akses Diterima!';
+      if (subEl) subEl.textContent = isAdmin()
+        ? 'Membuka Panel Monitoring 48 Lembaga...'
+        : `Membuka ruang kerja ${me.nama_lembaga || 'lembaga Anda'}...`;
+
+      await new Promise(r => setTimeout(r, 450));
+      ov.remove();
+      render();
       if (me.wajib_ganti_pw) { loginModalPending = true; setTimeout(() => openGantiPwModal(true), 140); }
-    }, true, 'Memverifikasi akun...');
+    } catch (err) {
+      clearAllTimers();
+      me = null;
+      ov.remove();
+      submitting = false;
+      if (btn) btn.disabled = false;
+      toast('Gagal: ' + (err && err.message ? err.message : err));
+    }
   };
 }
 

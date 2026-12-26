@@ -390,10 +390,11 @@ function previewHandle(action, payload = {}) {
 
 /* ===== API UTAMA + PRE-WARM & RETRY OTOMATIS (ANTI-TABRAKAN 48 LEMBAGA) ===== */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let warmed = false;
+let lastWarmAt = 0;
 export function warmUp() {
-  if (warmed || IS_PREVIEW || !GAS_URL || GAS_URL.includes('URL_DEPLOY_GAS')) return;
-  warmed = true;
+  if (IS_PREVIEW || !GAS_URL || GAS_URL.includes('URL_DEPLOY_GAS')) return;
+  if (Date.now() - lastWarmAt < 180000) return;
+  lastWarmAt = Date.now();
   fetch(GAS_URL, { method: 'GET', redirect: 'follow', cache: 'no-store' }).catch(() => {});
 }
 export async function api(action, payload = {}, retries = 2) {
