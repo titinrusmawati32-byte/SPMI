@@ -165,3 +165,111 @@ export function loginMascotSvg(done = false) {
       </g>` : ''}
   </svg>`;
 }
+
+// Roket Besar Interaktif & Lucu untuk animasi Keluar -> menuju Halaman Login
+export function logoutRocketSvg() {
+  return `<svg viewBox="0 0 280 280" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="rkSky" cx="50%" cy="45%" r="55%">
+        <stop offset="0%" stop-color="#334155"/>
+        <stop offset="100%" stop-color="#1E293B"/>
+      </radialGradient>
+      <linearGradient id="rkBody" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#FFFFFF"/>
+        <stop offset="100%" stop-color="#F2E6D6"/>
+      </linearGradient>
+    </defs>
+    <!-- Lingkaran Angkasa Besar -->
+    <circle cx="140" cy="140" r="120" fill="url(#rkSky)" stroke="rgba(242,230,214,0.35)" stroke-width="2.5"/>
+    <circle cx="140" cy="140" r="128" stroke="#C8A99D" stroke-width="1.8" stroke-dasharray="8 11" opacity="0.5"/>
+
+    <!-- Planet & Bulan Imut Mengambang -->
+    <g class="rk-planet">
+      <circle cx="52" cy="72" r="14" fill="#C8A99D"/>
+      <ellipse cx="52" cy="72" rx="23" ry="6" transform="rotate(-18 52 72)" stroke="#F2E6D6" stroke-width="2.5"/>
+      <circle cx="48" cy="69" r="3" fill="#F2E6D6" opacity="0.6"/>
+    </g>
+    <path d="M226 54 C216 58 216 74 226 78 C213 80 207 69 211 59 C214 52 221 51 226 54 Z" fill="#F2E6D6" opacity="0.9"/>
+
+    <!-- Bintang Berkelip -->
+    <g class="rk-star"><path d="M68 188 L71 195 L78 198 L71 201 L68 208 L65 201 L58 198 L65 195 Z" fill="#F2E6D6"/></g>
+    <g class="rk-star s2"><path d="M222 146 L225 152 L231 155 L225 158 L222 164 L219 158 L213 155 L219 152 Z" fill="#C8A99D"/></g>
+    <circle cx="44" cy="134" r="3" fill="#FFFFFF" class="rk-star s3"/>
+    <circle cx="232" cy="196" r="3.5" fill="#F2E6D6" class="rk-star s4"/>
+    <circle cx="96" cy="42" r="2.8" fill="#C8A99D" class="rk-star s2"/>
+
+    <!-- Awan Peluncuran di Dasar -->
+    <g opacity="0.95">
+      <g class="rk-puff-l">
+        <circle cx="102" cy="228" r="14" fill="#F2E6D6" opacity="0.85"/>
+        <circle cx="84" cy="232" r="10" fill="#FBF9F6" opacity="0.75"/>
+      </g>
+      <g class="rk-puff-r">
+        <circle cx="178" cy="228" r="14" fill="#F2E6D6" opacity="0.85"/>
+        <circle cx="196" cy="232" r="10" fill="#FBF9F6" opacity="0.75"/>
+      </g>
+      <ellipse cx="140" cy="236" rx="54" ry="12" fill="#FBF9F6" opacity="0.22"/>
+    </g>
+
+    <!-- Roket Besar Interaktif -->
+    <g class="rk-tilt" id="rkTilt">
+      <g class="rk-ship-pose">
+        <!-- Api Roket 3 Lapis -->
+        <g class="rk-flame">
+          <path d="M120 198 C118 228 134 252 140 264 C146 252 162 228 160 198 Z" fill="#C8A99D"/>
+          <path d="M126 198 C126 220 135 238 140 247 C145 238 154 220 154 198 Z" fill="#F2E6D6"/>
+          <path d="M133 198 C133 212 137 222 140 228 C143 222 147 212 147 198 Z" fill="#FFFFFF"/>
+        </g>
+
+        <!-- Sayap Kiri, Kanan & Tengah -->
+        <path d="M104 148 C80 158 72 186 92 198 L108 184 Z" fill="#C8A99D" stroke="#1E293B" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M176 148 C200 158 208 186 188 198 L172 184 Z" fill="#C8A99D" stroke="#1E293B" stroke-width="2.6" stroke-linejoin="round"/>
+        <!-- Nosel Knalpot -->
+        <path d="M122 188 H158 L164 200 H116 Z" fill="#334155" stroke="#1E293B" stroke-width="2.4" stroke-linejoin="round"/>
+
+        <!-- Badan Roket Besar -->
+        <path d="M140 36 C178 68 184 134 166 188 H114 C96 134 102 68 140 36 Z" fill="url(#rkBody)" stroke="#1E293B" stroke-width="2.8" stroke-linejoin="round"/>
+        <!-- Kilau Sisi Kanan Badan -->
+        <path d="M156 76 C168 106 168 146 158 182" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.75"/>
+        <!-- Kerucut Atas + Pita Emas -->
+        <path d="M140 36 C158 51 168 70 173 84 H107 C112 70 122 51 140 36 Z" fill="#C8A99D" stroke="#1E293B" stroke-width="2.6" stroke-linejoin="round"/>
+        <rect x="108" y="83" width="64" height="8" rx="4" fill="#5C6B66" stroke="#1E293B" stroke-width="2"/>
+        <!-- Sayap Depan Mini -->
+        <path d="M140 162 L133 196 H147 Z" fill="#5C6B66" stroke="#1E293B" stroke-width="2.2" stroke-linejoin="round"/>
+
+        <!-- Tangan Kecil Melambai "Dadah!" -->
+        <g class="rk-hand">
+          <path d="M175 144 C191 138 202 124 204 110" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>
+          <path d="M175 144 C191 138 202 124 204 110" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+          <circle cx="204" cy="108" r="7" fill="#F6CEBA" stroke="#1E293B" stroke-width="2"/>
+        </g>
+
+        <!-- Balon Kata Lucu "Dadah!" -->
+        <g class="rk-bubble">
+          <rect x="188" y="64" width="64" height="26" rx="13" fill="#F2E6D6" stroke="#1E293B" stroke-width="2"/>
+          <polygon points="196,88 188,96 205,90" fill="#F2E6D6" stroke="#1E293B" stroke-width="1.8" stroke-linejoin="round"/>
+          <text x="220" y="81" text-anchor="middle" fill="#1E293B" font-size="11.5" font-weight="800" font-family="system-ui,sans-serif">Dadah!</text>
+        </g>
+
+        <!-- Jendela Besar + Wajah Pilot Maskot Imut -->
+        <circle cx="140" cy="128" r="27" fill="#5C6B66" stroke="#1E293B" stroke-width="3"/>
+        <circle cx="140" cy="128" r="22" fill="#E8D9C5" opacity="0.22"/>
+        <!-- Kepala Pilot Imut -->
+        <circle cx="140" cy="131" r="16" fill="#F6CEBA"/>
+        <!-- Topi Mini Pilot -->
+        <ellipse cx="140" cy="117" rx="18" ry="4.5" fill="#C8A99D" stroke="#1E293B" stroke-width="1.6"/>
+        <path d="M128 117 C130 107 150 107 152 117 Z" fill="#B18B7D" stroke="#1E293B" stroke-width="1.6"/>
+        <!-- Mata Berkedip + Pipi Merona -->
+        <g class="rk-blink">
+          <circle cx="134" cy="129" r="2.6" fill="#1E293B"/>
+          <circle cx="134.8" cy="128" r="0.9" fill="#FFFFFF"/>
+          <circle cx="146" cy="129" r="2.6" fill="#1E293B"/>
+          <circle cx="146.8" cy="128" r="0.9" fill="#FFFFFF"/>
+        </g>
+        <ellipse cx="129.5" cy="134" rx="3" ry="1.8" fill="#C8A99D" opacity="0.78"/>
+        <ellipse cx="150.5" cy="134" rx="3" ry="1.8" fill="#C8A99D" opacity="0.78"/>
+        <path d="M135 136 Q140 141 145 136" stroke="#8A5C52" stroke-width="2" stroke-linecap="round"/>
+      </g>
+    </g>
+  </svg>`;
+}

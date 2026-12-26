@@ -360,6 +360,71 @@
 #sk .lg-prog-meta{display:flex;justify-content:space-between;font-size:11.5px;color:#7D756D;font-weight:600;padding:0 2px}
 #sk .lg-prog-meta b{color:var(--holst-navy);font-variant-numeric:tabular-nums}
 
+/* ===== ANIMASI KELUAR ROKET BESAR INTERAKTIF & LUCU ===== */
+#sk .rk-ov{
+  position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:18px;overflow:hidden;
+  background:radial-gradient(circle at 50% 42%,rgba(43,58,80,.90),rgba(15,23,34,.95) 75%);
+  backdrop-filter:blur(11px);animation:lgFade .24s ease-out;transition:opacity .28s ease;
+}
+#sk .rk-ov.is-out{opacity:0}
+#sk .rk-card{
+  position:relative;width:min(380px,94vw);text-align:center;display:grid;gap:8px;justify-items:center;
+  padding:14px 18px 20px;user-select:none;
+}
+#sk .rk-badge{
+  display:inline-flex;align-items:center;gap:7px;padding:6px 14px;border-radius:99px;
+  background:rgba(242,230,214,.16);border:1px solid rgba(242,230,214,.3);
+  color:#F2E6D6;font-size:12px;font-weight:700;backdrop-filter:blur(6px);
+  animation:lgPop .32s cubic-bezier(.22,1,.36,1);
+}
+#sk .rk-badge-dot{width:8px;height:8px;border-radius:50%;background:#C8A99D;animation:lgPulse 1.1s ease-in-out infinite}
+#sk .rk-stage{
+  position:relative;width:min(284px,74vw);height:min(284px,74vw);display:grid;place-items:center;
+  cursor:pointer;touch-action:manipulation;transition:transform .16s ease-out;
+}
+#sk .rk-stage:active{transform:scale(.95)}
+#sk .rk-stage svg{width:100%;height:100%;overflow:visible}
+#sk .rk-tilt{transform-origin:140px 140px;transition:transform .18s ease-out;transform:translate(var(--rx,0px),var(--ry,0px)) rotate(var(--rt,0deg))}
+#sk .rk-ship-pose{transform-origin:140px 150px;animation:rkBounceIn .48s cubic-bezier(.34,1.56,.64,1) forwards}
+@keyframes rkBounceIn{0%{transform:translateY(55px) scale(.35);opacity:0}70%{transform:translateY(-8px) scale(1.06);opacity:1}100%{transform:translateY(0) scale(1);opacity:1}}
+#sk .rk-ov.is-rumble .rk-ship-pose{animation:rkRumble .14s linear infinite}
+@keyframes rkRumble{0%{transform:translate(-1.5px,1px) rotate(-1deg)}25%{transform:translate(1.5px,-1px) rotate(1deg)}50%{transform:translate(-1px,-1.5px) rotate(-.6deg)}75%{transform:translate(1.5px,1px) rotate(.8deg)}100%{transform:translate(0,0) rotate(0deg)}}
+#sk .rk-ov.is-turbo .rk-ship-pose{animation:rkRumble .09s linear infinite}
+#sk .rk-ov.is-launch .rk-ship-pose{animation:rkBlastOff .46s cubic-bezier(.55,.03,.68,.18) forwards}
+@keyframes rkBlastOff{
+  0%{transform:translateY(0) scale(1)}
+  20%{transform:translateY(14px) scale(1.06,.92)}
+  100%{transform:translateY(-480px) scale(.76) rotate(-2deg);opacity:.15}
+}
+#sk .rk-star{transform-box:fill-box;transform-origin:center;animation:rkStar 1.6s ease-in-out infinite}
+#sk .rk-star.s2{animation-delay:.4s}
+#sk .rk-star.s3{animation-delay:.85s}
+#sk .rk-star.s4{animation-delay:1.2s}
+@keyframes rkStar{0%,100%{transform:scale(.7) rotate(0deg);opacity:.45}50%{transform:scale(1.22) rotate(22deg);opacity:1}}
+#sk .rk-planet{animation:lgBob 3.2s ease-in-out infinite}
+#sk .rk-flame{transform-box:fill-box;transform-origin:center top;animation:rkFlame .22s ease-in-out infinite}
+@keyframes rkFlame{0%,100%{transform:scaleY(1) scaleX(1)}50%{transform:scaleY(1.28) scaleX(.92)}}
+#sk .rk-ov.is-rumble .rk-flame,#sk .rk-ov.is-launch .rk-flame,#sk .rk-ov.is-turbo .rk-flame{animation:rkFlameBig .16s ease-in-out infinite}
+@keyframes rkFlameBig{0%,100%{transform:scaleY(1.25) scaleX(1.06)}50%{transform:scaleY(1.62) scaleX(.94)}}
+#sk .rk-hand{transform-origin:178px 146px;animation:rkWave .65s ease-in-out infinite}
+@keyframes rkWave{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(22deg)}}
+#sk .rk-blink{transform-box:fill-box;transform-origin:center;animation:lgBlink 2.8s ease-in-out infinite}
+#sk .rk-puff-l{transform-box:fill-box;transform-origin:right center;animation:rkPuffL 1.1s ease-out infinite}
+#sk .rk-puff-r{transform-box:fill-box;transform-origin:left center;animation:rkPuffR 1.1s .2s ease-out infinite}
+@keyframes rkPuffL{0%{transform:translate(0,0) scale(.6);opacity:.9}100%{transform:translate(-26px,14px) scale(1.25);opacity:0}}
+@keyframes rkPuffR{0%{transform:translate(0,0) scale(.6);opacity:.9}100%{transform:translate(26px,14px) scale(1.25);opacity:0}}
+#sk .rk-bubble{transform-box:fill-box;transform-origin:left bottom;animation:lgBob 1.7s ease-in-out infinite}
+#sk .rk-confetti{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;overflow:visible}
+#sk .rk-conf{position:absolute;width:10px;height:10px;border-radius:4px;animation:lgConf .75s cubic-bezier(.16,1,.3,1) forwards}
+#sk .rk-title{font-size:20px;font-weight:800;color:#FFFFFF;line-height:1.25;letter-spacing:-.01em;text-shadow:0 4px 16px rgba(0,0,0,.3)}
+#sk .rk-sub{font-size:12.5px;color:#CBD5E1;font-weight:500}
+#sk .rk-tip{
+  margin-top:4px;padding:6px 14px;border-radius:99px;font-size:11.5px;font-weight:700;
+  color:#F2E6D6;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);
+  cursor:pointer;transition:.16s;
+}
+#sk .rk-tip:hover{background:rgba(200,169,157,.28);border-color:#C8A99D;transform:translateY(-1px)}
+
 /* ===== ALERTS, MODAL, OVERLAYS ===== */
 #sk .modal{position:fixed;inset:0;background:rgba(30,41,59,.48);backdrop-filter:blur(5px);display:grid;place-items:center;padding:16px;z-index:30}
 #sk .modal>form{background:#fff;border-radius:20px;padding:22px;width:min(700px,100%);max-height:92vh;overflow:auto;box-shadow:var(--sh-float)}

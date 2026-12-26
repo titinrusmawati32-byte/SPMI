@@ -1,9 +1,9 @@
 import { IS_PREVIEW, APP_NAME, APP_SUB, BULAN, BULAN_PENDEK, SNP_LIST, SNP_SHORT, STATUS_VERIF, SUMBER_DANA, TABLES, KECAMATAN_DEFAULT, KABUPATEN_DEFAULT, PROVINSI_DEFAULT } from './config.js';
-import { api, warmUp, getToken, fileKeys, cacheGet, cacheSet, idbPutFile, idbDelFile, idbRefreshKeys, bufToBase64 } from './api.js';
+import { api, warmUp, getToken, setToken, fileKeys, cacheGet, cacheSet, idbPutFile, idbDelFile, idbRefreshKeys, bufToBase64 } from './api.js';
 import { patchRaporXlsx, exportRaporPbdFallback, getOriginalRaporBuf } from './pbd-export.js';
 import { esc, rp, fmt, ta, num, tgl, baris, kode, short, validLogo, delta, jadwalText, guessJadwalMask, susunDokumen, paginate } from './pbd-doc.js';
 import { SLIDE_DEFS, PPT_TEMPLATES, buildDocx, buildPptx, renderSlideHtml } from './pbd-office.js';
-import { heroDeskSvg, loginMascotSvg } from './art.js';
+import { heroDeskSvg, loginMascotSvg, logoutRocketSvg } from './art.js';
 import { loadArkasRef, searchArkasRef } from './arkas-ref.js';
 
 const root = document.getElementById('sk');
@@ -1875,6 +1875,121 @@ function render() {
   else scheduleAutoTour();
 }
 
+let loggingOut = false;
+async function runLogoutRocket() {
+  if (loggingOut) return;
+  loggingOut = true;
+  closeTour(false);
+  $('.modal')?.remove();
+  try {
+    if (syncQueue.length || syncInFlight) {
+      setBusy(true, 'Menyimpan perubahan terakhir...');
+      await flushSyncQueue();
+      setBusy(false);
+    }
+    if (syncQueue.length && !confirm('Ada perubahan yang belum tersimpan ke server. Tetap keluar?')) {
+      loggingOut = false;
+      return;
+    }
+
+    const who = (isAdmin() ? me && me.nama : (sekolah && sekolah().nama) || (me && me.nama)) || 'Pengguna';
+    const logoutReq = api('logout').catch(() => {});
+
+    const ov = document.createElement('div');
+    ov.className = 'rk-ov';
+    ov.innerHTML = `<div class="rk-card" id="rkCard">
+      <div class="rk-confetti" id="rkConfetti"></div>
+      <div class="rk-badge"><i class="rk-badge-dot"></i><span>${esc(who)}</span></div>
+      <div class="rk-stage" id="rkStage" title="Klik roket untuk Turbo Boost!">${logoutRocketSvg()}</div>
+      <h2 class="rk-title" id="rkTitle">Sampai Jumpa Lagi!</h2>
+      <p class="rk-sub" id="rkSub">Siap-siap meluncur keluar ruang kerja...</p>
+      <button type="button" class="rk-tip" id="rkBoostBtn">Klik Roket / Tap untuk Turbo ⚡</button>
+    </div>`;
+    root.appendChild(ov);
+
+    const stage = ov.querySelector('#rkStage');
+    const tilt = ov.querySelector('#rkTilt');
+    const confBox = ov.querySelector('#rkConfetti');
+    const titleEl = ov.querySelector('#rkTitle');
+    const subEl = ov.querySelector('#rkSub');
+    const boostBtn = ov.querySelector('#rkBoostBtn');
+
+    const burst = (count = 14) => {
+      if (!confBox) return;
+      const colors = ['#F2E6D6', '#C8A99D', '#5C6B66', '#FFFFFF', '#E8D9C5'];
+      for (let i = 0; i < count; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'rk-conf';
+        const ang = (Math.PI * 2 * i) / count;
+        const dist = 80 + (i % 3) * 28;
+        dot.style.setProperty('--tx', Math.round(Math.cos(ang) * dist) + 'px');
+        dot.style.setProperty('--ty', Math.round(Math.sin(ang) * dist) + 'px');
+        dot.style.background = colors[i % colors.length];
+        dot.style.animationDelay = ((i % 3) * 0.02) + 's';
+        confBox.appendChild(dot);
+      }
+    };
+
+    ov.addEventListener('pointermove', ev => {
+      if (!tilt || ov.classList.contains('is-launch')) return;
+      const rect = ov.getBoundingClientRect();
+      const nx = ((ev.clientX - rect.left) / (rect.width || 1) - 0.5) * 2;
+      const ny = ((ev.clientY - rect.top) / (rect.height || 1) - 0.5) * 2;
+      tilt.style.setProperty('--rx', (nx * 12).toFixed(1) + 'px');
+      tilt.style.setProperty('--ry', (ny * 8).toFixed(1) + 'px');
+      tilt.style.setProperty('--rt', (nx * 9).toFixed(1) + 'deg');
+    }, { passive: true });
+
+    let finishEarly;
+    const earlyPromise = new Promise(r => { finishEarly = r; });
+    const triggerTurbo = () => {
+      ov.classList.add('is-turbo');
+      burst(18);
+      if (titleEl) titleEl.textContent = 'WUUUSH! Turbo Aktif! ⚡';
+      if (subEl) subEl.textContent = 'Meluncur kilat ke halaman login...';
+      if (boostBtn) boostBtn.textContent = 'Meluncur! 🚀';
+      setTimeout(() => finishEarly && finishEarly(), 140);
+    };
+    if (stage) stage.addEventListener('click', triggerTurbo);
+    if (boostBtn) boostBtn.addEventListener('click', triggerTurbo);
+
+    const tRumble = setTimeout(() => {
+      if (!ov.classList.contains('is-turbo')) {
+        ov.classList.add('is-rumble');
+        if (titleEl) titleEl.textContent = '3... 2... 1... Meluncur!';
+        if (subEl) subEl.textContent = 'Menuju halaman login SIPBD Ambulu 🚀';
+        burst(12);
+      }
+    }, 520);
+
+    await Promise.race([
+      Promise.all([
+        Promise.race([logoutReq, new Promise(r => setTimeout(r, 1750))]),
+        new Promise(r => setTimeout(r, 1280))
+      ]),
+      earlyPromise
+    ]);
+    clearTimeout(tRumble);
+
+    ov.classList.remove('is-rumble', 'is-turbo');
+    ov.classList.add('is-launch');
+    burst(18);
+    if (titleEl) titleEl.textContent = 'Wuuush! Sampai Jumpa!';
+    await new Promise(r => setTimeout(r, 380));
+    ov.classList.add('is-out');
+    await new Promise(r => setTimeout(r, 200));
+
+    setToken('');
+    me = null;
+    activeLembagaId = '';
+    parsed = null;
+    ov.remove();
+    render();
+  } finally {
+    loggingOut = false;
+  }
+}
+
 /* ===== EVENT KLIK ===== */
 root.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -1905,7 +2020,7 @@ root.addEventListener('click', e => {
     return root.insertAdjacentHTML('beforeend', `<div class="modal"><form class="stack"><h2>Menu lainnya</h2>${all.map(([k, l]) => act('go', l, k, 'alt')).join('')}${act('logout', 'Keluar', '', 'del')}${act('close', 'Tutup', '')}</form></div>`);
   }
   if (a === 'sync-retry') return flushSyncQueue();
-  if (a === 'logout') return run(async () => { closeTour(false); if (syncQueue.length || syncInFlight) await flushSyncQueue(); if (syncQueue.length && !confirm('Ada perubahan yang belum tersimpan ke server. Tetap keluar?')) return; await api('logout'); me = null; activeLembagaId = ''; parsed = null; }, true, 'Keluar...');
+  if (a === 'logout') return runLogoutRocket();
   if (a === 'ganti-pw') return openGantiPwModal(false);
   if (a === 'tab') { filter = id; return render(); }
   if (a === 'lap') { tabLap = id; return render(); }
