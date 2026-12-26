@@ -1,5 +1,5 @@
 import { IS_PREVIEW, APP_NAME, APP_SUB, BULAN, BULAN_PENDEK, SNP_LIST, SNP_SHORT, STATUS_VERIF, SUMBER_DANA, TABLES, KECAMATAN_DEFAULT, KABUPATEN_DEFAULT, PROVINSI_DEFAULT } from './config.js';
-import { api, getToken, fileKeys, cacheGet, cacheSet, idbPutFile, idbDelFile, idbRefreshKeys, bufToBase64 } from './api.js';
+import { api, warmUp, getToken, fileKeys, cacheGet, cacheSet, idbPutFile, idbDelFile, idbRefreshKeys, bufToBase64 } from './api.js';
 import { patchRaporXlsx, exportRaporPbdFallback, getOriginalRaporBuf } from './pbd-export.js';
 import { esc, rp, fmt, ta, num, tgl, baris, kode, short, validLogo, delta, jadwalText, guessJadwalMask, susunDokumen, paginate } from './pbd-doc.js';
 import { SLIDE_DEFS, PPT_TEMPLATES, buildDocx, buildPptx, renderSlideHtml } from './pbd-office.js';
@@ -163,11 +163,18 @@ function toast(m) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => $('.toast')?.remove(), 4000);
 }
+let busyTimer = null;
 function setBusy(on, label = 'Memproses...') {
   busyCount += on ? 1 : -1;
   if (busyCount < 0) busyCount = 0;
-  $('.busy')?.remove();
-  if (busyCount > 0) root.insertAdjacentHTML('beforeend', `<div class="busy"><div><div class="spin"></div>${esc(label)}</div></div>`);
+  clearTimeout(busyTimer);
+  if (busyCount <= 0) { $('.busy')?.remove(); return; }
+  if ($('.busy')) return;
+  busyTimer = setTimeout(() => {
+    if (busyCount > 0 && !$('.busy')) {
+      root.insertAdjacentHTML('beforeend', `<div class="busy"><div><div class="spin"></div>${esc(label)}</div></div>`);
+    }
+  }, 85);
 }
 async function run(fn, redraw = true, label = 'Menyimpan...') {
   setBusy(true, label);
@@ -223,6 +230,73 @@ const miniCalendar = mask => {
   return `<div class="mini-cal" title="${esc(jadwalText(s) || 'Belum dijadwalkan')}">${BULAN_PENDEK.map((b, i) => `<i class="${s[i] === '1' ? 'on' : ''}">${s[i] === '1' ? b[0] : ''}</i>`).join('')}</div><small>${esc(jadwalText(s) || 'Belum dijadwalkan')}</small>`;
 };
 
+/* ===== ANTREAN SINKRONISASI LATAR BELAKANG (OPTIMISTIC UI TANPA JEDA) ===== */
+const syncQueue = [];
+let syncInFlight = false, syncActiveLid = '', syncError = '', syncJustSaved = false, syncDoneTimer = null;
+const hasPendingSyncFor = lid => !!lid && (syncActiveLid === lid || syncQueue.some(op => op.lid === lid));
+
+function syncPillHtml() {
+  if (syncError) return `<button type="button" id="syncStatus" class="sync-pill err" data-act="sync-retry" title="${esc(syncError)}">Gagal sinkron · Coba lagi</button>`;
+  if (syncInFlight || syncQueue.length) return `<span id="syncStatus" class="sync-pill busy-sync"><i class="sync-dot"></i>Menyimpan...</span>`;
+  if (syncJustSaved) return `<span id="syncStatus" class="sync-pill ok">Tersimpan ✓</span>`;
+  return `<span id="syncStatus" class="sync-pill idle"></span>`;
+}
+function updateSyncDom() {
+  const el = document.getElementById('syncStatus');
+  if (el) el.outerHTML = syncPillHtml();
+}
+async function sendBatchOrFallback(targetLid, ops) {
+  try {
+    await api('batch_sync', { lembaga_id: targetLid, ops });
+  } catch (e) {
+    if (!/Aksi tidak dikenali/i.test(e.message || '')) throw e;
+    for (const op of ops) {
+      if (op.type === 'delete') await api('delete_rows', { table: op.table, lembaga_id: targetLid, ids: op.ids });
+      else await api('save_rows', { table: op.table, lembaga_id: targetLid, rows: op.rows });
+    }
+  }
+}
+async function flushSyncQueue() {
+  if (syncInFlight || !syncQueue.length) return;
+  clearTimeout(syncDoneTimer);
+  syncJustSaved = false;
+  syncError = '';
+  syncInFlight = true;
+  while (syncQueue.length) {
+    const targetLid = syncQueue[0].lid;
+    const batch = [];
+    while (syncQueue.length && syncQueue[0].lid === targetLid) batch.push(syncQueue.shift());
+    syncActiveLid = targetLid;
+    updateSyncDom();
+    try {
+      await sendBatchOrFallback(targetLid, batch.map(({ type, table: tbl, rows, ids }) => (type === 'delete' ? { type, table: tbl, ids } : { type, table: tbl, rows })));
+    } catch (e) {
+      syncQueue.unshift(...batch);
+      syncError = e.message || 'Koneksi terputus';
+      syncInFlight = false;
+      syncActiveLid = '';
+      updateSyncDom();
+      toast('Sinkronisasi ke server tertunda: ' + syncError);
+      return;
+    }
+  }
+  syncInFlight = false;
+  syncActiveLid = '';
+  syncJustSaved = true;
+  updateSyncDom();
+  syncDoneTimer = setTimeout(() => { syncJustSaved = false; updateSyncDom(); }, 2500);
+}
+function enqueueSync(op) {
+  if (!op.lid) return;
+  syncQueue.push(op);
+  syncError = '';
+  updateSyncDom();
+  flushSyncQueue();
+}
+window.addEventListener('beforeunload', e => {
+  if (syncQueue.length || syncInFlight) { e.preventDefault(); e.returnValue = ''; }
+});
+
 /* ===== DATA SYNC (SWR CACHE INSTAN + SINKRON LATAR BELAKANG) ===== */
 function applyLembagaData(rawData, lid) {
   D = Object.fromEntries(TABLES.map(t => [t, Array.isArray(rawData?.[t]) ? rawData[t] : []]));
@@ -238,9 +312,12 @@ async function loadLembagaData(lid, allowSwr = true) {
   const cached = allowSwr ? cacheGet('lem:' + lid) : null;
   if (cached) {
     D = cached; tahunRapor = null;
-    // Revalidate diam-diam di latar belakang
+    // Revalidate diam-diam di latar belakang (hanya jika tidak ada simpan yang masih antre)
     api('load_data', { lembaga_id: lid }).then(res => {
-      if (activeLembagaId === lid && res.data) { applyLembagaData(res.data, lid); if (page !== 'sekolah') render(); }
+      if (activeLembagaId === lid && res.data && !hasPendingSyncFor(lid)) {
+        applyLembagaData(res.data, lid);
+        if (page !== 'sekolah') render();
+      }
     }).catch(() => {});
     return;
   }
@@ -269,18 +346,18 @@ async function loadAdminUsers() {
 async function save(t, rows) {
   if (!rows.length) return;
   const norm = rows.map(r => ({ ...r }));
-  await api('save_rows', { table: t, lembaga_id: activeLembagaId, rows: norm });
   norm.forEach(r => { const i = D[t].findIndex(x => x.id === r.id); i < 0 ? D[t].push(r) : D[t][i] = r; });
   cacheSet('lem:' + activeLembagaId, D);
+  enqueueSync({ lid: activeLembagaId, type: 'save', table: t, rows: norm });
 }
 async function remove(t, ids) {
   if (!ids.length) return;
-  await api('delete_rows', { table: t, lembaga_id: activeLembagaId, ids });
   const set = new Set(ids);
   D[t] = D[t].filter(r => !set.has(r.id));
   if (t === 'rapor') { D.indikator = D.indikator.filter(r => !set.has(r.rapor_id)); D.rekomendasi = D.rekomendasi.filter(r => !set.has(r.rapor_id)); await idbDelFile(ids); }
   if (t === 'rkt') D.arkas = D.arkas.filter(r => !set.has(r.rkt_id));
   cacheSet('lem:' + activeLembagaId, D);
+  enqueueSync({ lid: activeLembagaId, type: 'delete', table: t, ids: [...ids] });
 }
 
 /* ===== PARSER RAPOR EXCEL ===== */
@@ -1040,9 +1117,11 @@ const FORMS = {
     };
 
     loadRefSet(false);
-    ['refSearch', 'refYr', 'refKind', 'refCat'].forEach(id => {
+    const refQ = $('#refSearch');
+    if (refQ) refQ.oninput = renderRef;
+    ['refYr', 'refKind', 'refCat'].forEach(id => {
       const el = $('#' + id);
-      if (el) { el.oninput = renderRef; el.onchange = renderRef; }
+      if (el) el.onchange = renderRef;
     });
     const chkAll = $('#refAllPemda');
     if (chkAll) chkAll.onchange = () => loadRefSet(chkAll.checked);
@@ -1531,6 +1610,7 @@ function scheduleAutoTour() {
 
 /* ===== LOGIN SCREEN (PALET HOLST) ===== */
 function renderLogin() {
+  warmUp();
   root.innerHTML = `<div class="login"><div class="login-card">
     <div class="login-hero">
       <div>
@@ -1573,8 +1653,15 @@ function renderLogin() {
     run(async () => {
       const res = await api('login', v);
       me = res.user;
-      if (isAdmin()) { page = 'monitoring'; activeLembagaId = ''; await loadMonitoring(true); }
-      else { page = 'dashboard'; await loadLembagaData(me.lembaga_id, true); }
+      if (isAdmin()) {
+        page = 'monitoring'; activeLembagaId = '';
+        if (res.monitoring) { monitoringRows = res.monitoring; cacheSet('mon:all', monitoringRows); }
+        else await loadMonitoring(true);
+      } else {
+        page = 'dashboard';
+        if (res.data) { activeLembagaId = me.lembaga_id; applyLembagaData(res.data, me.lembaga_id); tahunRapor = null; }
+        else await loadLembagaData(me.lembaga_id, true);
+      }
       if (me.wajib_ganti_pw) { loginModalPending = true; setTimeout(() => openGantiPwModal(true), 140); }
     }, true, 'Memverifikasi akun...');
   };
@@ -1622,6 +1709,7 @@ function render() {
           <span class="s-ico">${icon('search', 16)}</span>
         </div>
         <div class="top-right">
+          ${syncPillHtml()}
           ${showLembagaMenu && D.rapor.length && !['monitoring', 'akun'].includes(page) ? `<select id="pilihRapor" aria-label="Tahun rapor">${D.rapor.map(r => `<option value="${esc(r.id)}" ${r.id === rapor().id ? 'selected' : ''}>Rapor ${r.tahun}</option>`).join('')}</select>` : ''}
           ${showLembagaMenu && D.rapor.length && !['monitoring', 'akun', 'cadangan'].includes(page) ? `<button type="button" class="btn dark" title="Export Rapor PBD (RKJP & ARKAS)" data-act="export-pbd">${icon('dl', 16)}</button>` : ''}
           ${tourHasMenu(page) ? `<button type="button" class="help-btn ${isTourDone(page) ? '' : 'unread'}" data-act="tour-start" title="Putar panduan menu ini">${icon('help', 15)}<span>Panduan</span></button>` : ''}
@@ -1724,7 +1812,8 @@ root.addEventListener('click', e => {
     const all = [...(isAdmin() ? MENU_ADMIN : []), ...((!isAdmin() || activeLembagaId) ? MENU_LEMBAGA : [])];
     return root.insertAdjacentHTML('beforeend', `<div class="modal"><form class="stack"><h2>Menu lainnya</h2>${all.map(([k, l]) => act('go', l, k, 'alt')).join('')}${act('logout', 'Keluar', '', 'del')}${act('close', 'Tutup', '')}</form></div>`);
   }
-  if (a === 'logout') return run(async () => { closeTour(false); await api('logout'); me = null; activeLembagaId = ''; parsed = null; }, true, 'Keluar...');
+  if (a === 'sync-retry') return flushSyncQueue();
+  if (a === 'logout') return run(async () => { closeTour(false); if (syncQueue.length || syncInFlight) await flushSyncQueue(); if (syncQueue.length && !confirm('Ada perubahan yang belum tersimpan ke server. Tetap keluar?')) return; await api('logout'); me = null; activeLembagaId = ''; parsed = null; }, true, 'Keluar...');
   if (a === 'ganti-pw') return openGantiPwModal(false);
   if (a === 'tab') { filter = id; return render(); }
   if (a === 'lap') { tabLap = id; return render(); }
@@ -1880,10 +1969,17 @@ if (getToken()) {
   (async () => {
     try {
       setBusy(true, 'Memuat sesi...');
-      const res = await api('me');
+      const res = await api('me', { with_data: true });
       me = res.user;
-      if (isAdmin()) { page = 'monitoring'; await loadMonitoring(false); }
-      else { page = 'dashboard'; await loadLembagaData(me.lembaga_id, true); }
+      if (isAdmin()) {
+        page = 'monitoring';
+        if (res.monitoring) { monitoringRows = res.monitoring; cacheSet('mon:all', monitoringRows); }
+        else await loadMonitoring(false);
+      } else {
+        page = 'dashboard';
+        if (res.data) { activeLembagaId = me.lembaga_id; applyLembagaData(res.data, me.lembaga_id); tahunRapor = null; }
+        else await loadLembagaData(me.lembaga_id, true);
+      }
       if (me.wajib_ganti_pw) { loginModalPending = true; setTimeout(() => openGantiPwModal(true), 140); }
     } catch { me = null; }
     finally { setBusy(false); render(); }

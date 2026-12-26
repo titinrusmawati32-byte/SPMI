@@ -185,6 +185,31 @@ function makeSeedPreview() {
 function pLoad() { try { const r = localStorage.getItem(PREVIEW_KEY); if (r) return JSON.parse(r); } catch {} const s = makeSeedPreview(); localStorage.setItem(PREVIEW_KEY, JSON.stringify(s)); return s; }
 function pSave(st) { localStorage.setItem(PREVIEW_KEY, JSON.stringify(st)); }
 
+function buildPreviewData(st, lid) {
+  return {
+    sekolah: st.sekolah.filter(x => x.id === lid),
+    rapor: st.rapor.filter(x => x.lembaga_id === lid),
+    indikator: st.indikator.filter(x => x.lembaga_id === lid),
+    rekomendasi: st.rekomendasi.filter(x => x.lembaga_id === lid),
+    benahi: st.benahi.filter(x => x.lembaga_id === lid),
+    rkjm: st.rkjm.filter(x => x.lembaga_id === lid),
+    rkt: st.rkt.filter(x => x.lembaga_id === lid),
+    arkas: st.arkas.filter(x => x.lembaga_id === lid),
+    verifikasi_log: st.verifikasi_log.filter(x => x.lembaga_id === lid)
+  };
+}
+function buildPreviewMonitoring(st) {
+  return st.sekolah.map(l => {
+    const rap = st.rapor.filter(r => r.lembaga_id === l.id).sort((a, b) => b.tahun - a.tahun)[0];
+    const ind = rap ? st.indikator.filter(i => i.rapor_id === rap.id) : [];
+    const gs = k => ind.find(i => i.kode === k)?.skor || '-';
+    const rkts = st.rkt.filter(r => r.lembaga_id === l.id);
+    const tot = st.arkas.filter(a => a.lembaga_id === l.id && rkts.some(r => r.id === a.rkt_id)).reduce((s, a) => s + Number(a.total || 0), 0);
+    const v = st.verifikasi_log.filter(x => x.lembaga_id === l.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    return { id: l.id, npsn: l.npsn || '', kode_lokasi: l.kode_lokasi || '', nama: l.nama, kepala: l.kepala || '', rapor_tahun: rap?.tahun || '', literasi: gs('A.1'), numerasi: gs('A.2'), karakter: gs('A.3'), jml_rkt: rkts.length, jml_benahi: rkts.filter(r => (r.jenis || 'Benahi') === 'Benahi').length, jml_rutin: rkts.filter(r => r.jenis === 'Rutin').length, total_arkas: tot, pagu_bos: Number(l.pagu_bos || 0), status_sekolah: l.status_sekolah || '', status: v?.status || 'Draft', catatan: v?.catatan || '', updated_at: v?.created_at || '' };
+  });
+}
+
 function previewHandle(action, payload = {}) {
   const st = pLoad(), tok = getToken();
   const curUser = tok.startsWith('preview:') ? st.users.find(u => u.id === tok.slice(8)) : null;
@@ -198,30 +223,30 @@ function previewHandle(action, payload = {}) {
     }
     if (!u || !u.aktif || u.password !== payload.password) throw new Error('Identitas atau kode akses salah (Preview: admin/admin atau SDN Contoh 01/demo)');
     setToken('preview:' + u.id);
-    return { token: 'preview:' + u.id, user: { id: u.id, username: u.username, nama: u.nama, role: u.role, lembaga_id: u.lembaga_id, wajib_ganti_pw: !!u.wajib_ganti_pw } };
+    const out = { token: 'preview:' + u.id, user: { id: u.id, username: u.username, nama: u.nama, role: u.role, lembaga_id: u.lembaga_id, wajib_ganti_pw: !!u.wajib_ganti_pw } };
+    if (u.role === 'admin') out.monitoring = buildPreviewMonitoring(st);
+    else if (u.lembaga_id) out.data = buildPreviewData(st, u.lembaga_id);
+    return out;
   }
   if (action === 'logout') { setToken(''); return { ok: true }; }
   if (!curUser) throw new Error('Sesi berakhir. Silakan login kembali.');
 
   const lid = curUser.role === 'admin' ? (payload.lembaga_id || '') : curUser.lembaga_id;
-  if (action === 'me') return { user: { id: curUser.id, username: curUser.username, nama: curUser.nama, role: curUser.role, lembaga_id: curUser.lembaga_id, wajib_ganti_pw: !!curUser.wajib_ganti_pw } };
+  if (action === 'me') {
+    const out = { user: { id: curUser.id, username: curUser.username, nama: curUser.nama, role: curUser.role, lembaga_id: curUser.lembaga_id, wajib_ganti_pw: !!curUser.wajib_ganti_pw } };
+    if (payload.with_data) {
+      if (curUser.role === 'admin') out.monitoring = buildPreviewMonitoring(st);
+      else if (curUser.lembaga_id) out.data = buildPreviewData(st, curUser.lembaga_id);
+    }
+    return out;
+  }
   if (action === 'change_password') {
     if (curUser.password !== payload.old_password) throw new Error('Password lama tidak cocok');
     curUser.password = payload.new_password; curUser.wajib_ganti_pw = false; pSave(st); return { ok: true };
   }
   if (action === 'load_data') {
     if (!lid) throw new Error('Lembaga belum dipilih');
-    return { data: {
-      sekolah: st.sekolah.filter(x => x.id === lid),
-      rapor: st.rapor.filter(x => x.lembaga_id === lid),
-      indikator: st.indikator.filter(x => x.lembaga_id === lid),
-      rekomendasi: st.rekomendasi.filter(x => x.lembaga_id === lid),
-      benahi: st.benahi.filter(x => x.lembaga_id === lid),
-      rkjm: st.rkjm.filter(x => x.lembaga_id === lid),
-      rkt: st.rkt.filter(x => x.lembaga_id === lid),
-      arkas: st.arkas.filter(x => x.lembaga_id === lid),
-      verifikasi_log: st.verifikasi_log.filter(x => x.lembaga_id === lid)
-    }};
+    return { data: buildPreviewData(st, lid) };
   }
   if (action === 'save_rapor_bundle') {
     const rap = { ...payload.rapor, lembaga_id: lid, data_file_id: 'json_' + payload.rapor.id };
@@ -250,6 +275,24 @@ function previewHandle(action, payload = {}) {
     if (t === 'rkt') st.arkas = st.arkas.filter(r => !ids.has(r.rkt_id));
     pSave(st); return { ok: true };
   }
+  if (action === 'batch_sync') {
+    (payload.ops || []).forEach(op => {
+      const t = op.table; if (!TABLES.includes(t)) return;
+      if (op.type === 'delete') {
+        const ids = new Set(op.ids || []);
+        st[t] = st[t].filter(r => !(ids.has(r.id) && (t === 'sekolah' ? r.id === lid : r.lembaga_id === lid)));
+        if (t === 'rapor') { st.indikator = st.indikator.filter(r => !ids.has(r.rapor_id)); st.rekomendasi = st.rekomendasi.filter(r => !ids.has(r.rapor_id)); }
+        if (t === 'rkt') st.arkas = st.arkas.filter(r => !ids.has(r.rkt_id));
+      } else {
+        (op.rows || []).forEach(r => {
+          const rec = { ...r }; if (t !== 'sekolah') rec.lembaga_id = lid; else rec.id = lid;
+          const idx = st[t].findIndex(x => x.id === rec.id);
+          if (idx < 0) st[t].push(rec); else st[t][idx] = rec;
+        });
+      }
+    });
+    pSave(st); return { ok: true, count: (payload.ops || []).length };
+  }
   if (action === 'upload_rapor_file') {
     const rap = st.rapor.find(r => r.id === payload.rapor_id);
     if (rap) { rap.drive_file_id = 'preview_' + rap.id; pSave(st); }
@@ -273,18 +316,7 @@ function previewHandle(action, payload = {}) {
   }
 
   if (curUser.role !== 'admin') throw new Error('Akses khusus Admin Kecamatan');
-  if (action === 'admin_monitoring') {
-    const rows = st.sekolah.map(l => {
-      const rap = st.rapor.filter(r => r.lembaga_id === l.id).sort((a, b) => b.tahun - a.tahun)[0];
-      const ind = rap ? st.indikator.filter(i => i.rapor_id === rap.id) : [];
-      const gs = k => ind.find(i => i.kode === k)?.skor || '-';
-      const rkts = st.rkt.filter(r => r.lembaga_id === l.id);
-      const tot = st.arkas.filter(a => a.lembaga_id === l.id && rkts.some(r => r.id === a.rkt_id)).reduce((s, a) => s + Number(a.total || 0), 0);
-      const v = st.verifikasi_log.filter(x => x.lembaga_id === l.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
-      return { id: l.id, npsn: l.npsn || '', kode_lokasi: l.kode_lokasi || '', nama: l.nama, kepala: l.kepala || '', rapor_tahun: rap?.tahun || '', literasi: gs('A.1'), numerasi: gs('A.2'), karakter: gs('A.3'), jml_rkt: rkts.length, jml_benahi: rkts.filter(r => (r.jenis || 'Benahi') === 'Benahi').length, jml_rutin: rkts.filter(r => r.jenis === 'Rutin').length, total_arkas: tot, pagu_bos: Number(l.pagu_bos || 0), status_sekolah: l.status_sekolah || '', status: v?.status || 'Draft', catatan: v?.catatan || '', updated_at: v?.created_at || '' };
-    });
-    return { rows };
-  }
+  if (action === 'admin_monitoring') return { rows: buildPreviewMonitoring(st) };
   if (action === 'admin_list_users') {
     return { users: st.users.map(u => { const l = st.sekolah.find(x => x.id === u.lembaga_id) || {}; return { id: u.id, username: u.username, nama: u.nama, role: u.role, lembaga_id: u.lembaga_id, nama_lembaga: l.nama || '', npsn: l.npsn || '', kode_lokasi: l.kode_lokasi || '', pagu_bos: Number(l.pagu_bos || 0), status_sekolah: l.status_sekolah || '', aktif: u.aktif, wajib_ganti_pw: !!u.wajib_ganti_pw }; }) };
   }
@@ -356,8 +388,14 @@ function previewHandle(action, payload = {}) {
   throw new Error('Aksi tidak dikenali: ' + action);
 }
 
-/* ===== API UTAMA + RETRY OTOMATIS (ANTI-TABRAKAN 40+ LEMBAGA) ===== */
+/* ===== API UTAMA + PRE-WARM & RETRY OTOMATIS (ANTI-TABRAKAN 48 LEMBAGA) ===== */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let warmed = false;
+export function warmUp() {
+  if (warmed || IS_PREVIEW || !GAS_URL || GAS_URL.includes('URL_DEPLOY_GAS')) return;
+  warmed = true;
+  fetch(GAS_URL, { method: 'GET', redirect: 'follow', cache: 'no-store' }).catch(() => {});
+}
 export async function api(action, payload = {}, retries = 2) {
   if (IS_PREVIEW) return previewHandle(action, payload);
   if (!GAS_URL || GAS_URL.includes('URL_DEPLOY_GAS')) throw new Error('GAS_URL belum diatur di js/config.js');
