@@ -89,3 +89,79 @@ export function heroDeskSvg(variant = 'light') {
     </g>
   </svg>`;
 }
+
+// Maskot Topi SIPBD Beraksi untuk overlay animasi proses login (loading -> sukses)
+export function loginMascotSvg(done = false) {
+  return `<svg viewBox="0 0 210 196" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <circle cx="105" cy="100" r="78" fill="#F2E6D6" opacity="${done ? '0.68' : '0.45'}"/>
+    ${!done ? `<circle cx="105" cy="100" r="76" stroke="#C8A99D" stroke-width="2" class="lg-sonar"/>` : ''}
+    <g class="lg-orbit-svg">
+      <circle cx="105" cy="100" r="87" stroke="#C8A99D" stroke-width="2" stroke-dasharray="7 9" opacity="0.72"/>
+      <circle cx="105" cy="13" r="4.5" fill="#5C6B66"/>
+      <circle cx="192" cy="100" r="3.5" fill="#1E293B"/>
+    </g>
+    <g class="lg-spark"><path d="M32 48 L35 55 L42 58 L35 61 L32 68 L29 61 L22 58 L29 55 Z" fill="#C8A99D"/></g>
+    <g class="lg-spark d2"><path d="M174 42 L176 47 L181 49 L176 51 L174 56 L172 51 L167 49 L172 47 Z" fill="#5C6B66"/></g>
+    ${!done ? `
+    <g class="lg-pkt-l">
+      <rect x="92" y="102" width="24" height="17" rx="4" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.8"/>
+      <path d="M93 104 L104 112 L115 104" stroke="#C8A99D" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g class="lg-pkt-r">
+      <rect x="93" y="100" width="22" height="20" rx="4" fill="#5C6B66"/>
+      <rect x="97" y="106" width="14" height="3" rx="1.5" fill="#F2E6D6"/>
+      <rect x="97" y="112" width="9" height="3" rx="1.5" fill="#C8A99D"/>
+    </g>` : ''}
+    <g class="${done ? 'lg-pop-head' : 'lg-bob'}">
+      <path d="M77 104 C77 91 133 91 133 104 L137 148 L73 148 Z" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>
+      <path d="M94 102 L105 115 L116 102" stroke="#C8A99D" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="105" cy="75" r="24" fill="#F6CEBA" stroke="#1E293B" stroke-width="2"/>
+      <ellipse cx="91" cy="81" rx="4.5" ry="2.6" fill="#C8A99D" opacity="0.75"/>
+      <ellipse cx="119" cy="81" rx="4.5" ry="2.6" fill="#C8A99D" opacity="0.75"/>
+      ${done ? `
+        <path d="M92 73 Q96 67 100 73" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M110 73 Q114 67 118 73" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M97 82 Q105 90 113 82 Z" fill="#C8A99D" stroke="#1E293B" stroke-width="1.8"/>
+      ` : `
+        <g class="lg-blink">
+          <circle cx="96" cy="73" r="3.1" fill="#1E293B"/>
+          <circle cx="97" cy="71.8" r="1" fill="#FFFFFF"/>
+          <circle cx="114" cy="73" r="3.1" fill="#1E293B"/>
+          <circle cx="115" cy="71.8" r="1" fill="#FFFFFF"/>
+        </g>
+        <path d="M99 83 Q105 88 111 83" stroke="#8A5C52" stroke-width="2.3" stroke-linecap="round"/>
+      `}
+      <g class="lg-hat">
+        <ellipse cx="105" cy="56" rx="35" ry="8" fill="#C8A99D" stroke="#1E293B" stroke-width="2"/>
+        <path d="M84 56 C86 37 124 37 126 56 Z" fill="#B18B7D" stroke="#1E293B" stroke-width="2"/>
+        <path d="M86 52 H124" stroke="#5C6B66" stroke-width="3.5" stroke-linecap="round"/>
+      </g>
+      ${done ? `
+        <path d="M77 109 C63 98 56 80 61 68" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+        <path d="M77 109 C63 98 56 80 61 68" stroke="#1E293B" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <circle cx="61" cy="67" r="6.5" fill="#F6CEBA" stroke="#1E293B" stroke-width="2"/>
+        <path d="M133 109 C147 98 154 80 149 68" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+        <path d="M133 109 C147 98 154 80 149 68" stroke="#1E293B" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <circle cx="149" cy="67" r="6.5" fill="#F6CEBA" stroke="#1E293B" stroke-width="2"/>
+      ` : `
+        <g class="lg-tap-l">
+          <path d="M78 112 L69 128 L87 132" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="88" cy="132" r="5.5" fill="#F6CEBA" stroke="#1E293B" stroke-width="1.8"/>
+        </g>
+        <g class="lg-tap-r">
+          <path d="M132 112 L141 128 L123 132" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="122" cy="132" r="5.5" fill="#F6CEBA" stroke="#1E293B" stroke-width="1.8"/>
+        </g>
+      `}
+    </g>
+    <rect x="44" y="144" width="122" height="10" rx="5" fill="#E8D9C5" stroke="#1E293B" stroke-width="2"/>
+    <path d="M81 117 H129 L124 144 H86 Z" fill="#1E293B"/>
+    <path d="M86 121 H124 L120 140 H90 Z" fill="#334155"/>
+    <circle cx="105" cy="131" r="3.5" fill="${done ? '#5C6B66' : '#F2E6D6'}" class="${done ? '' : 'lg-glow'}"/>
+    ${done ? `
+      <g class="lg-pop-badge">
+        <circle cx="152" cy="44" r="18" fill="#5C6B66" stroke="#FFFFFF" stroke-width="3"/>
+        <path d="M144 44 L150 50 L161 38" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>` : ''}
+  </svg>`;
+}

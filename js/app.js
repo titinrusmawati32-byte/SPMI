@@ -3,7 +3,7 @@ import { api, warmUp, getToken, fileKeys, cacheGet, cacheSet, idbPutFile, idbDel
 import { patchRaporXlsx, exportRaporPbdFallback, getOriginalRaporBuf } from './pbd-export.js';
 import { esc, rp, fmt, ta, num, tgl, baris, kode, short, validLogo, delta, jadwalText, guessJadwalMask, susunDokumen, paginate } from './pbd-doc.js';
 import { SLIDE_DEFS, PPT_TEMPLATES, buildDocx, buildPptx, renderSlideHtml } from './pbd-office.js';
-import { heroDeskSvg } from './art.js';
+import { heroDeskSvg, loginMascotSvg } from './art.js';
 import { loadArkasRef, searchArkasRef } from './arkas-ref.js';
 
 const root = document.getElementById('sk');
@@ -1661,99 +1661,57 @@ function renderLogin() {
     const v = Object.fromEntries(new FormData(e.target));
     const rawUser = String(v.username || '').trim();
     const isAdmGuess = /^(admin|kecamatan|pengawas|korwil)/i.test(rawUser);
-    const stepDefs = [
-      { t: 'Memverifikasi Identitas', s: isAdmGuess ? 'Mengecek hak akses Admin Kecamatan' : 'Mencocokkan Nama Lembaga / NPSN & kode akses' },
-      { t: 'Koneksi Server SPMI', s: 'Membuka jalur aman Google Apps Script' },
-      { t: isAdmGuess ? 'Memuat Rekap 48 Lembaga' : 'Menyiapkan Ruang Kerja', s: isAdmGuess ? 'Sinkronisasi PBD, RKT & ARKAS se-kecamatan' : 'Mengunduh Rapor, PBD, RKAS & Pagu resmi' }
-    ];
     const ov = document.createElement('div');
     ov.className = 'lg-ov';
     ov.innerHTML = `<div class="lg-card" id="lgCard">
-      <div class="lg-emblem">
-        <span class="lg-wave"></span>
-        <span class="lg-orbit"></span>
-        <span class="lg-orbit rev"></span>
-        <div class="lg-orb" id="lgOrb">${icon('chart', 24)}</div>
-      </div>
-      <div class="lg-ident" id="lgIdent">${esc((isAdmGuess ? 'Admin Kecamatan • ' : 'Lembaga • ') + (rawUser || 'Pengguna'))}</div>
-      <h3 class="lg-title" id="lgTitle">Memverifikasi Akun...</h3>
-      <p class="lg-sub" id="lgSub">Menghubungkan ke server SPMI Kecamatan Ambulu</p>
+      <div class="lg-confetti" id="lgConfetti"></div>
+      <div class="lg-ident"><i class="lg-ident-dot"></i><span id="lgIdent">${esc(rawUser || (isAdmGuess ? 'Admin Kecamatan' : 'Lembaga'))}</span></div>
+      <div class="lg-stage" id="lgStage">${loginMascotSvg(false)}</div>
+      <h3 class="lg-title" id="lgTitle">${isAdmGuess ? 'Lagi Nyiapin Panel Admin' : 'Lagi Nyiapin Meja Kerjamu'}<span class="lg-dots"><span>.</span><span>.</span><span>.</span></span></h3>
+      <p class="lg-sub" id="lgSub">${isAdmGuess ? 'Pak Admin lagi ngumpulin rekap 48 lembaga!' : 'Pak Admin lagi nyedot data Rapor &amp; ARKAS nih!'}</p>
       <div class="lg-prog-wrap">
-        <div class="lg-prog"><div class="lg-prog-fill" id="lgProg" style="width:18%"></div></div>
-        <div class="lg-prog-meta"><span id="lgStepLbl">Langkah 1 dari 3</span><b id="lgPct">18%</b></div>
-      </div>
-      <div class="lg-steps" id="lgSteps">${stepDefs.map((st, idx) => `
-        <div class="lg-step${idx === 0 ? ' on' : ''}" data-s="${idx}">
-          <div class="lg-st-ico">${idx + 1}</div>
-          <div class="lg-st-txt"><b>${st.t}</b><small>${st.s}</small></div>
-        </div>`).join('')}
+        <div class="lg-prog"><div class="lg-prog-fill" id="lgProg" style="width:22%"></div></div>
+        <div class="lg-prog-meta"><span id="lgHint">Mengumpulkan data</span><b id="lgPct">22%</b></div>
       </div>
     </div>`;
     root.appendChild(ov);
 
+    const cardEl = ov.querySelector('#lgCard');
+    const stageEl = ov.querySelector('#lgStage');
+    const confEl = ov.querySelector('#lgConfetti');
     const progEl = ov.querySelector('#lgProg');
     const pctEl = ov.querySelector('#lgPct');
-    const lblEl = ov.querySelector('#lgStepLbl');
+    const hintEl = ov.querySelector('#lgHint');
     const subEl = ov.querySelector('#lgSub');
     const titleEl = ov.querySelector('#lgTitle');
     const identEl = ov.querySelector('#lgIdent');
-    const orbEl = ov.querySelector('#lgOrb');
-    const cardEl = ov.querySelector('#lgCard');
-    const stepEls = Array.from(ov.querySelectorAll('.lg-step'));
-    let pctVal = 18;
-    const setProg = (p, lbl) => {
+    let pctVal = 22;
+    const setProg = (p, hint) => {
       pctVal = Math.max(pctVal, p);
       if (progEl) progEl.style.width = pctVal + '%';
       if (pctEl) pctEl.textContent = pctVal + '%';
-      if (lbl && lblEl) lblEl.textContent = lbl;
-    };
-    const setStep = activeIdx => {
-      stepEls.forEach((el, idx) => {
-        const ico = el.querySelector('.lg-st-ico');
-        el.classList.remove('on', 'ok');
-        if (idx < activeIdx) {
-          el.classList.add('ok');
-          if (ico) ico.innerHTML = icon('check', 13);
-        } else if (idx === activeIdx) {
-          el.classList.add('on');
-          if (ico) ico.textContent = String(idx + 1);
-        } else if (ico) {
-          ico.textContent = String(idx + 1);
-        }
-      });
+      if (hint && hintEl) hintEl.textContent = hint;
     };
 
-    const timers = [];
-    let trickle = null;
-    const clearAllTimers = () => {
-      timers.forEach(clearTimeout);
-      if (trickle) { clearInterval(trickle); trickle = null; }
-    };
-    timers.push(setTimeout(() => {
-      setStep(1);
-      setProg(48, 'Langkah 2 dari 3');
-      if (subEl) subEl.textContent = 'Mengautentikasi sesi dengan Google Apps Script...';
-    }, 420));
-    timers.push(setTimeout(() => {
-      setStep(2);
-      setProg(76, 'Langkah 3 dari 3');
-      if (subEl) subEl.textContent = 'Menunggu bundel data terpadu...';
-      trickle = setInterval(() => {
-        if (pctVal < 91) setProg(pctVal + 3);
-      }, 450);
-    }, 1350));
+    const trickle = setInterval(() => {
+      if (pctVal < 91) setProg(pctVal + 4);
+    }, 360);
+    const wakeTip = setTimeout(() => {
+      if (subEl && pctVal < 95) subEl.textContent = 'Sebentar lagi beres, server lagi ngebut!';
+      if (hintEl && pctVal < 95) hintEl.textContent = 'Menyiapkan ruang kerja';
+    }, 1500);
 
     try {
       const [res] = await Promise.all([
         api('login', v),
-        new Promise(r => setTimeout(r, 380))
+        new Promise(r => setTimeout(r, 450))
       ]);
-      clearAllTimers();
+      clearInterval(trickle);
+      clearTimeout(wakeTip);
       me = res.user;
-      if (identEl) identEl.textContent = (isAdmin() ? 'Admin Kecamatan • ' : '') + (me.nama_lembaga || me.username || rawUser);
-      setStep(2);
-      setProg(86, 'Langkah 3 dari 3');
-      if (subEl) subEl.textContent = isAdmin() ? 'Menyiapkan dashboard monitoring 48 lembaga...' : 'Menyiapkan data Rapor, PBD & ARKAS...';
+      const displayName = (res.data && res.data.sekolah && res.data.sekolah.nama) || me.nama || me.nama_lembaga || me.username || rawUser;
+      if (identEl) identEl.textContent = displayName;
+      setProg(92, 'Merapikan berkas');
 
       if (isAdmin()) {
         page = 'monitoring'; activeLembagaId = '';
@@ -1765,21 +1723,33 @@ function renderLogin() {
         else await loadLembagaData(me.lembaga_id, true);
       }
 
-      setStep(3);
-      setProg(100, 'Selesai — Siap!');
+      setProg(100, 'Siap!');
       if (cardEl) cardEl.classList.add('is-done');
-      if (orbEl) orbEl.innerHTML = icon('check', 26);
-      if (titleEl) titleEl.textContent = isAdmin() ? 'Selamat Datang, Admin!' : 'Akses Diterima!';
-      if (subEl) subEl.textContent = isAdmin()
-        ? 'Membuka Panel Monitoring 48 Lembaga...'
-        : `Membuka ruang kerja ${me.nama_lembaga || 'lembaga Anda'}...`;
+      if (stageEl) stageEl.innerHTML = loginMascotSvg(true);
+      if (titleEl) titleEl.textContent = isAdmin() ? 'Yeay! Panel Admin Siap!' : 'Yeay! Meja Kerja Siap!';
+      if (subEl) subEl.textContent = isAdmin() ? 'Selamat bertugas hari ini ✨' : `Selamat datang, ${displayName} ✨`;
+      if (confEl) {
+        const colors = ['#5C6B66', '#C8A99D', '#F2E6D6', '#1E293B', '#8FA19A'];
+        for (let i = 0; i < 16; i++) {
+          const dot = document.createElement('span');
+          dot.className = 'lg-conf';
+          const ang = (Math.PI * 2 * i) / 16;
+          const dist = 72 + (i % 3) * 22;
+          dot.style.setProperty('--tx', Math.round(Math.cos(ang) * dist) + 'px');
+          dot.style.setProperty('--ty', Math.round(Math.sin(ang) * dist - 18) + 'px');
+          dot.style.background = colors[i % colors.length];
+          dot.style.animationDelay = ((i % 4) * 0.03) + 's';
+          confEl.appendChild(dot);
+        }
+      }
 
-      await new Promise(r => setTimeout(r, 450));
+      await new Promise(r => setTimeout(r, 650));
       ov.remove();
       render();
       if (me.wajib_ganti_pw) { loginModalPending = true; setTimeout(() => openGantiPwModal(true), 140); }
     } catch (err) {
-      clearAllTimers();
+      clearInterval(trickle);
+      clearTimeout(wakeTip);
       me = null;
       ov.remove();
       submitting = false;
